@@ -73,3 +73,20 @@ test("nobody can delete a student's document", async () => {
     await seed({ xp: 10 });
     await assertFails(userDoc(as(ANA), ANA).delete());
 });
+
+const receipt = (db, uid, id) => userDoc(db, uid).collection("results").doc(id);
+
+test("a student can write a receipt for their own results only, and never change it", async () => {
+    await assertSucceeds(receipt(as(ANA), ANA, "r1").set({ date: "2026-11-24" }));
+    await assertSucceeds(receipt(as(ANA), ANA, "r1").get());
+    await assertFails(receipt(as(BIA), ANA, "r2").set({ date: "2026-11-24" }));
+    await assertFails(receipt(as(BIA), ANA, "r1").get());
+    await assertFails(receipt(as(ANA), ANA, "r1").set({ date: "2026-11-25" }));
+    await assertFails(receipt(as(ANA), ANA, "r1").delete());
+});
+
+test("a receipt holds only its date", async () => {
+    await assertFails(receipt(as(ANA), ANA, "r1").set({ date: "2026-11-24", xp: 50 }));
+    await assertFails(receipt(as(ANA), ANA, "r2").set({ date: 20261124 }));
+    await assertFails(receipt(as(ANA), ANA, "r".repeat(65)).set({ date: "2026-11-24" }));
+});

@@ -17,6 +17,17 @@ service cloud.firestore {
         && xpGained() >= 0
         && xpGained() <= MAX_XP_PER_SAVE();
       allow delete: if false;
+
+      // One receipt per saved lesson or review, written in the same transaction as its XP,
+      // so a result sent twice is only counted once. Receipts never change.
+      match /results/{resultId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && resultId.size() <= 64
+          && request.resource.data.keys().hasOnly(['date'])
+          && isDate(request.resource.data.date);
+        allow update, delete: if false;
+      }
     }
   }
 }

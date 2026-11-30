@@ -755,6 +755,10 @@ function confetti(container) {
     setTimeout(() => layer.remove(), 3000);
 }
 
+// One id per finished attempt, kept if saving is retried, so the server never counts it twice.
+const resultId = crypto.randomUUID();
+let finishLabel;
+
 async function finish() {
     const firstTry = lesson.exercises.length - missed.size;
     const xp = baseXp + EXERCISE_XP * firstTry;
@@ -763,6 +767,28 @@ async function finish() {
     renderSteps();
     ui.action.disabled = true;
     mascot.hush();
+
+    // The result is kept before the lesson in progress is cleared, so there is always one of them to come back to.
+    let sent;
+    finishLabel ??= ui.action.textContent;
+    ui.action.textContent = "Salvando...";
+    try {
+        ({ sent } = await recordSession({
+            id: resultId,
+            lessonId: lesson.id,
+            xp,
+            missed: ids([...missed]),
+            passed: ids(lesson.exercises.filter((exercise) => !missed.has(exercise)))
+        }));
+    } catch (error) {
+        console.error("Could not save progress", error);
+        toast("Não conseguimos salvar seu resultado. Verifique sua conexão e tente de novo.", "error");
+        ui.action.textContent = "Tentar de novo";
+        ui.action.disabled = false;
+        return;
+    }
+    ui.action.textContent = finishLabel;
+    writeSaved(null);
     // Finishing the last main lesson of a unit is its own moment: the aurora lights up.
     const unitDone = completesUnit(lesson, data.completedLessons);
     $("celebration").classList.toggle("is-unit-done", unitDone);
@@ -815,15 +841,10 @@ async function finish() {
     confetti(dialog);
 
     try {
-        await recordSession({
-            lessonId: lesson.id,
-            xp,
-            missed: ids([...missed]),
-            passed: ids(lesson.exercises.filter((exercise) => !missed.has(exercise)))
-        });
+        await sent;
     } catch (error) {
         // The result stays on this device and is sent the next time a page loads.
-        console.error("Could not save progress", error);
+        console.error("Could not send progress", error);
         toast("Sem conexão agora. Seu progresso ficou guardado e será salvo quando você voltar.", "error");
     }
 }
@@ -839,13 +860,14 @@ ui.action.addEventListener("click", async () => {
         else showResult(result);
         return;
     }
+    // Past the last step the button only appears again to retry a save that failed.
+    if (index === queue.length) return finish();
     results[index] ??= true;
     index += 1;
     if (index < queue.length) {
         saveState();
         render();
     } else {
-        writeSaved(null);
         finish();
     }
 });

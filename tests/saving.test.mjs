@@ -1,0 +1,79 @@
+// The transactions that save progress, run on the emulator with the code the site uses.
+// Part of `npm run test:rules` in this folder.
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { deleteApp, initializeApp } from "firebase/app";
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, runTransaction } from "firebase/firestore/lite";
+import { applySession, localDate } from "../js/progress-core.js";
+
+const RULES = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
+const PROJECT = "demo-encoder";
+const ANA = "ana";
+const FS = { doc, runTransaction };
+
+let env;
+const apps = [];
+
+// A signed-in tab: its own Firebase app, as in the browser.
+function tab(uid) {
+    const app = initializeApp({ projectId: PROJECT }, `tab-${apps.length}`);
+    apps.push(app);
+    const db = getFirestore(app);
+    const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(":");
+    connectFirestoreEmulator(db, host, Number(port), { mockUserToken: { sub: uid } });
+    return db;
+}
+
+const read = async (db) => (await getDoc(doc(db, "users", ANA))).data();
+
+const lesson = (id) => ({ id, lessonId: "py-1", xp: 16, missed: ["py-1:0"], passed: ["py-1:1"], date: localDate(), createdAt: 1 });
+const review = (id) => ({ id, xp: 9, missed: [], passed: ["py-1:0"], date: localDate(), createdAt: 2 });
+
+before(async () => {
+    env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: RULES } });
+});
+beforeEach(() => env.clearFirestore());
+after(async () => {
+    await Promise.all(apps.map((app) => deleteApp(app)));
+    await env?.cleanup();
+});
+
+test("a lesson saved again after the tab lost track of it counts once", async () => {
+    const db = tab(ANA);
+    assert.equal(await applySession(FS, db, ANA, lesson("a1")), true);
+    // The tab closed before it could forget the result; the next page sends it again.
+    assert.equal(await applySession(FS, tab(ANA), ANA, lesson("a1")), false);
+    const data = await read(db);
+    assert.equal(data.xp, 16);
+    assert.equal(data.today.lessons, 1);
+    assert.equal(data.today.xp, 16);
+    assert.deepEqual(data.completedLessons, ["py-1"]);
+    assert.deepEqual(data.mistakes, ["py-1:0"]);
+});
+
+test("a review saved twice counts once", async () => {
+    const db = tab(ANA);
+    await applySession(FS, db, ANA, review("r1"));
+    await applySession(FS, db, ANA, review("r1"));
+    const data = await read(db);
+    assert.equal(data.xp, 9);
+    assert.equal(data.today.reviews, 1);
+});
+
+test("two tabs sending the same result at once count it once", async () => {
+    const saved = await Promise.all([applySession(FS, tab(ANA), ANA, lesson("a1")), applySession(FS, tab(ANA), ANA, lesson("a1"))]);
+    assert.deepEqual(saved.sort(), [false, true]);
+    assert.equal((await read(tab(ANA))).xp, 16);
+});
+
+test("different results all count", async () => {
+    const db = tab(ANA);
+    await applySession(FS, db, ANA, lesson("a1"));
+    await applySession(FS, db, ANA, review("r1"));
+    const data = await read(db);
+    assert.equal(data.xp, 25);
+    assert.equal(data.today.lessons, 1);
+    assert.equal(data.today.reviews, 1);
+});
