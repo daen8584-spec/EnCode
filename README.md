@@ -88,6 +88,7 @@ in progress cleared, so leaving the page at any moment loses nothing. It is then
 Firestore transaction, so two tabs or devices cannot overwrite each other. The same transaction
 writes a receipt to `users/{uid}/results/{id}`, so a result sent twice (say, the tab closed right
 after the server saved it) counts once. Anything not sent yet goes out the next time any page loads.
+The daily chest is opened in a transaction too, so it pays once a day even with two tabs open.
 If progress cannot be loaded, the page shows a retry screen rather than an empty account, so
 nothing is ever saved on top of missing data. A lesson in progress is kept in `sessionStorage`
 under the student's id, so reloading the page continues where they stopped.

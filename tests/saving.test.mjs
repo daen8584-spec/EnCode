@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { deleteApp, initializeApp } from "firebase/app";
 import { connectFirestoreEmulator, doc, getDoc, getFirestore, runTransaction } from "firebase/firestore/lite";
-import { applySession, localDate } from "../js/progress-core.js";
+import { applySession, claimChest, localDate } from "../js/progress-core.js";
 
 const RULES = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 const PROJECT = "demo-encoder";
@@ -76,4 +76,22 @@ test("different results all count", async () => {
     assert.equal(data.xp, 25);
     assert.equal(data.today.lessons, 1);
     assert.equal(data.today.reviews, 1);
+});
+
+test("two tabs opening the same chest get one reward", async () => {
+    const claim = { date: localDate(), reward: 20 };
+    const db = tab(ANA);
+    await applySession(FS, db, ANA, lesson("a1"));
+    const rewards = await Promise.all([claimChest(FS, tab(ANA), ANA, claim), claimChest(FS, tab(ANA), ANA, claim)]);
+    assert.deepEqual(rewards.sort(), [20, null]);
+    const data = await read(db);
+    assert.equal(data.xp, 36);
+    assert.equal(data.chestOpened, claim.date);
+});
+
+test("a chest opened yesterday can be opened again today", async () => {
+    const db = tab(ANA);
+    assert.equal(await claimChest(FS, db, ANA, { date: "2026-11-23", reward: 10 }), 10);
+    assert.equal(await claimChest(FS, db, ANA, { date: localDate(), reward: 15 }), 15);
+    assert.equal((await read(db)).xp, 25);
 });

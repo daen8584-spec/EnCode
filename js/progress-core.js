@@ -65,3 +65,15 @@ export const applySession = ({ doc, runTransaction }, db, uid, session) => runTr
     transaction.set(receipt, { date: session.date });
     return true;
 });
+
+// Opens the daily chest once per day, even with the dashboard open in two tabs.
+// `date` and `reward` are picked by the caller, so a retried transaction keeps them.
+// Resolves to the reward, or null when the chest was already opened that day.
+export const claimChest = ({ doc, runTransaction }, db, uid, { date, reward }) => runTransaction(db, async (transaction) => {
+    const ref = doc(db, "users", uid);
+    const snapshot = await transaction.get(ref);
+    const data = { ...DEFAULTS, ...snapshot.data() };
+    if (data.chestOpened === date) return null;
+    transaction.set(ref, { xp: data.xp + reward, chestOpened: date }, { merge: true });
+    return reward;
+});

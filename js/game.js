@@ -1,7 +1,7 @@
 // The game layer: ranks, the daily mission and its chest.
 import { pixelIcon } from "./vale-icons.js";
-import { increment } from "./firebase.js";
-import { localDate, saveUserData, todayCounts } from "./progress.js";
+import { auth, db, doc, runTransaction } from "./firebase.js";
+import { claimChest, localDate, todayCounts } from "./progress-core.js";
 
 export { baseXp, EXERCISE_XP, maxXp } from "./xp.js";
 
@@ -45,8 +45,8 @@ export function dailyMission(data) {
 
 const CHEST_REWARDS = [10, 15, 20, 25];
 
-export async function openChest() {
+// Resolves to the XP won, or null when the chest was already opened today (say, in another tab).
+export function openChest() {
     const reward = CHEST_REWARDS[Math.floor(Math.random() * CHEST_REWARDS.length)];
-    await saveUserData({ xp: increment(reward), chestOpened: localDate() });
-    return reward;
+    return claimChest({ doc, runTransaction }, db, auth.currentUser.uid, { date: localDate(), reward });
 }

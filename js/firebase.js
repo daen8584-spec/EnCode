@@ -11,7 +11,7 @@ export {
     signOut,
     updateProfile
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-export { doc, getDoc, increment, runTransaction, setDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
+export { doc, getDoc, runTransaction, setDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyC80ld4eXYx38RFkUUYPdnkiJV4Dn3vT34",
