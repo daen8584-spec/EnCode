@@ -1,114 +1,112 @@
 import { auth, db, doc, getDoc, runTransaction, setDoc } from "./firebase.js";
 import { h } from "./dom.js";
+import { applySession, DEFAULTS, localDate, sessionChanges } from "./progress-core.js";
 
-const DEFAULTS = { xp: 0, streak: 0, lastPlayed: "", completedLessons: [], mistakes: [], photoUrl: "" };
+const FS = { doc, runTransaction };
 
-const userDoc = () => doc(db, "users", auth.currentUser.uid);
+const uid = () => auth.currentUser.uid;
+const userDoc = () => doc(db, "users", uid());
 
-// YYYY-MM-DD in the user's time zone, so streaks follow their calendar day.
-export const localDate = (date = new Date()) => date.toLocaleDateString("en-CA");
+export { afterSession, currentStreak, localDate, todayCounts } from "./progress-core.js";
 
-// Noon avoids skipping or repeating a day when the clocks change.
-const dayBefore = (date) => {
-    const day = new Date(`${date}T12:00:00`);
-    day.setDate(day.getDate() - 1);
-    return localDate(day);
-};
+// Finished sessions wait on this device until the server has them, one key per session, so a
+// tab that saves one never overwrites a session another tab added meanwhile.
+const pendingPrefix = () => `encoder-pending:${uid()}:`;
 
-export function currentStreak({ streak, lastPlayed }) {
-    const today = localDate();
-    return lastPlayed === today || lastPlayed === dayBefore(today) ? streak : 0;
-}
-
-// Today's counters drive the daily mission. The mission is picked once per day and kept with them.
-const MISSION_POOL = ["xp", "lessons", "review"];
-
-export function todayCounts(data) {
-    const date = localDate();
-    if (data.today?.date === date) return data.today;
-    const seed = [...date].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    const mission = data.completedLessons.length ? MISSION_POOL[seed % MISSION_POOL.length] : "first";
-    return { date, mission, xp: 0, lessons: 0, reviews: 0 };
-}
-
-export function afterSession(data, { lessonId, xp }) {
-    const counts = todayCounts(data);
-    return { ...counts, xp: counts.xp + xp, lessons: counts.lessons + (lessonId ? 1 : 0), reviews: counts.reviews + (lessonId ? 0 : 1) };
-}
-
-// What one finished lesson or review changes. `missed` exercises join the review list;
-// `passed` ones (right on the first try) leave it. `date` is the day it was played, which
-// matters when a session is saved late, after the student was offline.
-export function sessionChanges(data, { lessonId, xp, missed, passed, date }) {
-    const older = data.lastPlayed > date;
-    const streak = older || data.lastPlayed === date ? data.streak
-        : data.lastPlayed === dayBefore(date) ? data.streak + 1
-        : 1;
-    return {
-        xp: data.xp + xp,
-        streak,
-        lastPlayed: older ? data.lastPlayed : date,
-        mistakes: [...new Set([...data.mistakes, ...missed])].filter((id) => !passed.includes(id)),
-        ...(date === localDate() && { today: afterSession(data, { lessonId, xp }) }),
-        ...(lessonId && { completedLessons: [...new Set([...data.completedLessons, lessonId])] })
-    };
-}
-
-// Reads and writes happen in one transaction, so two tabs or devices cannot overwrite each other.
-const applySession = (session) => runTransaction(db, async (transaction) => {
-    const ref = userDoc();
-    const snapshot = await transaction.get(ref);
-    transaction.set(ref, sessionChanges({ ...DEFAULTS, ...snapshot.data() }, session), { merge: true });
-});
-
-// Finished sessions wait in localStorage until they are saved, so a lost connection loses nothing.
-const pendingKey = () => `encoder-pending:${auth.currentUser.uid}`;
-
-function readPending() {
+function storage() {
     try {
-        return JSON.parse(localStorage.getItem(pendingKey())) ?? [];
+        return localStorage;
     } catch {
-        return [];
+        return null;
     }
 }
 
-function writePending(sessions) {
+function readPending() {
+    const store = storage();
+    if (!store) return [];
+    const prefix = pendingPrefix();
+    const sessions = [];
+    for (const key of Object.keys(store)) {
+        if (!key.startsWith(prefix)) continue;
+        try {
+            sessions.push(JSON.parse(store.getItem(key)));
+        } catch {
+            store.removeItem(key);
+        }
+    }
+    return sessions.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+// Throws when the device cannot store it.
+const keepPending = (session) => localStorage.setItem(pendingPrefix() + session.id, JSON.stringify(session));
+
+function dropPending(id) {
     try {
-        if (sessions.length) localStorage.setItem(pendingKey(), JSON.stringify(sessions));
-        else localStorage.removeItem(pendingKey());
+        localStorage.removeItem(pendingPrefix() + id);
     } catch {}
+}
+
+// Earlier versions kept every waiting session in one list without ids. Give each one an id and its own key.
+function moveOldPending() {
+    const store = storage();
+    const key = `encoder-pending:${uid()}`;
+    let old;
+    try {
+        old = JSON.parse(store?.getItem(key) ?? "[]");
+    } catch {
+        return;
+    }
+    if (!Array.isArray(old) || !old.length) return;
+    const moved = old.map((session, i) => ({ ...session, id: crypto.randomUUID(), createdAt: i }));
+    try {
+        moved.forEach(keepPending);
+        store.removeItem(key);
+    } catch {
+        // All or nothing: a partial move would be moved again later under new ids.
+        moved.forEach((session) => dropPending(session.id));
+    }
 }
 
 // Errors that will never go away by retrying; such a session is dropped instead of retried forever.
 const PERMANENT = new Set(["permission-denied", "invalid-argument"]);
 
-// One tab at a time, so the same waiting session is not saved twice.
+// One tab at a time, so two tabs do not send the same waiting session together.
 const exclusive = (task) => navigator.locks?.request("encoder-pending", task) ?? task();
 
-const flush = (extra = []) => exclusive(async () => {
-    const left = [];
-    let failure = null;
-    for (const session of [...readPending(), ...extra]) {
-        if (failure) {
-            left.push(session);
-            continue;
-        }
+// Sends the waiting sessions oldest first and stops at the first one that fails.
+const flush = () => exclusive(async () => {
+    moveOldPending();
+    for (const session of readPending()) {
         try {
-            await applySession(session);
+            await applySession(FS, db, uid(), session);
         } catch (error) {
-            if (PERMANENT.has(error.code)) {
-                console.error("The server refused a lesson result; dropping it", session, error);
-                continue;
-            }
-            failure = error;
-            left.push(session);
+            if (!PERMANENT.has(error.code)) throw error;
+            console.error("The server refused a lesson result; dropping it", session, error);
         }
+        dropPending(session.id);
     }
-    writePending(left);
-    if (failure) throw failure;
 });
 
-export const recordSession = (session) => flush([{ ...session, date: localDate() }]);
+// Saves a finished lesson or review under `session.id`, which stays the same if the student retries.
+// The session is stored on this device first, so leaving the page or losing the connection loses
+// nothing; `sent` settles once the server has it. If the device cannot store it, it is sent right
+// away instead, and the call fails when that fails too.
+export async function recordSession(session) {
+    const result = { ...session, date: localDate(), createdAt: Date.now() };
+    try {
+        keepPending(result);
+    } catch (error) {
+        console.warn("Could not keep the result on this device; sending it now", error);
+        try {
+            await applySession(FS, db, uid(), result);
+        } catch (sendError) {
+            if (!PERMANENT.has(sendError.code)) throw sendError;
+            console.error("The server refused a lesson result; dropping it", result, sendError);
+        }
+        return { sent: Promise.resolve() };
+    }
+    return { sent: flush() };
+}
 
 function showLoadError() {
     document.body.classList.remove("is-loading");

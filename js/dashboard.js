@@ -6,7 +6,7 @@ import { $, h } from "./dom.js";
 import { createMascot } from "./mascot.js";
 import { initProfile } from "./profile.js";
 import { dailyMission, MASCOT_NAME, openChest, rankOf } from "./game.js";
-import { currentStreak, loadUserData, localDate, saveUserData } from "./progress.js";
+import { currentStreak, loadUserData, saveUserData } from "./progress.js";
 import { loadPython, runPython } from "./python.js";
 
 const SNIPPETS = {
@@ -125,19 +125,19 @@ async function openTodaysChest() {
     $("chest-reward").textContent = "";
     $("chest-close").hidden = true;
     dialog.showModal();
-    const [reward] = await Promise.all([openChest().catch(() => null), wait(1100)]);
+    const [reward] = await Promise.all([openChest().catch(() => undefined), wait(1100)]);
     stage.className = "chest-stage is-open";
     $("chest-close").hidden = false;
-    if (reward === null) {
+    if (reward === undefined) {
         $("chest-reward").textContent = "Não foi possível abrir o baú. Tente de novo.";
         return;
     }
-    $("chest-reward").textContent = `+${reward} XP`;
+    // Reload either way: another tab may have opened the chest or earned XP since this page loaded.
     const before = rankOf(data.xp);
-    data.xp += reward;
-    data.chestOpened = localDate();
+    Object.assign(data, await loadUserData());
     const after = rankOf(data.xp);
-    if (after.index > before.index) $("chest-reward").textContent += `. Nova patente: ${after.name}!`;
+    if (reward === null) $("chest-reward").textContent = "Este baú já foi aberto hoje.";
+    else $("chest-reward").textContent = `+${reward} XP${after.index > before.index ? `. Nova patente: ${after.name}!` : ""}`;
     renderStatus();
 }
 

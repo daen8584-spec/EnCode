@@ -7,7 +7,8 @@ a daily mission with a reward chest, a review mode for past mistakes and a dicti
 words keep them coming back.
 
 It is a static site: plain HTML, CSS and JavaScript modules with no build step.
-Firebase Authentication handles accounts, and each student's progress is one Firestore document.
+Firebase Authentication handles accounts, and each student's progress is one Firestore document
+(plus a small receipt for each saved lesson).
 Python runs in the browser with [Skulpt](https://skulpt.org/).
 
 ## Run it locally
@@ -35,6 +36,7 @@ sign-in is refused.
 | `js/lesson.js` | The lesson player: steps, exercises, feedback and the end-of-lesson celebration |
 | `js/grading.js` | How answers are checked: Python by its output, HTML by its parsed tree, CSS by resolved values |
 | `js/progress.js` | Loading and saving a student's progress |
+| `js/progress-core.js` | How a finished lesson changes progress, and the transactions that save it. No Firebase imports, so the tests run it too |
 | `js/game.js`, `js/xp.js` | Ranks, daily missions, the chest, and how much XP each lesson pays |
 | `firestore.rules` | Who may read and write what. Each student can only touch their own `users/{uid}` |
 | `vendor/` | Third-party code served from this site (Skulpt), in folders named after their version |
@@ -65,11 +67,12 @@ than the security rules accept in one save.
 cd tests
 npm ci
 npx playwright install chromium   # once
+npm run test:units                # lesson logic, in Node
 npm run test:content              # lesson content, in a headless browser
 npm run test:rules                # Firestore rules, on the emulator (needs Java 21)
 ```
 
-Both run on every push and pull request (`.github/workflows/test.yml`).
+All three run on every push and pull request (`.github/workflows/test.yml`).
 
 ## Deploying
 
@@ -80,8 +83,12 @@ Both run on every push and pull request (`.github/workflows/test.yml`).
 
 ## How progress is saved
 
-A finished lesson is saved in one Firestore transaction, so two tabs or devices cannot overwrite
-each other. If the save fails (for example, offline), the result waits in `localStorage` and is
-sent the next time any page loads. If progress cannot be loaded, the page shows a retry screen
-rather than an empty account, so nothing is ever saved on top of missing data. A lesson in
-progress is kept in `sessionStorage`, so reloading the page continues where the student stopped.
+A finished lesson is first stored in `localStorage` under its own id, and only then is the lesson
+in progress cleared, so leaving the page at any moment loses nothing. It is then sent in one
+Firestore transaction, so two tabs or devices cannot overwrite each other. The same transaction
+writes a receipt to `users/{uid}/results/{id}`, so a result sent twice (say, the tab closed right
+after the server saved it) counts once. Anything not sent yet goes out the next time any page loads.
+The daily chest is opened in a transaction too, so it pays once a day even with two tabs open.
+If progress cannot be loaded, the page shows a retry screen rather than an empty account, so
+nothing is ever saved on top of missing data. A lesson in progress is kept in `sessionStorage`
+under the student's id, so reloading the page continues where they stopped.

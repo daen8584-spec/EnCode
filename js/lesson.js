@@ -1,6 +1,6 @@
 import { codeKeys, insertText } from "./code-keys.js";
 import { requireUser } from "./auth.js";
-import { ALL_LESSONS, findLesson } from "./content.js";
+import { ALL_LESSONS, completesUnit, findLesson } from "./content.js";
 import { $, h, shuffle, toast } from "./dom.js";
 import { checkBlank, checkCode, checkFree, checkOrder, describeGiven, runWithGiven } from "./grading.js";
 import { annotate } from "./keywords.js";
@@ -72,15 +72,16 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const short = (text) => text.length > 28 ? `${text.slice(0, 26)}...` : text;
 const list = (items) => items.length > 1 ? `${items.slice(0, -1).join(", ")} e ${items.at(-1)}` : items.join("");
 
-await requireUser();
+const user = await requireUser();
 const data = await loadUserData();
 const params = new URLSearchParams(location.search);
 
 const exercisesById = new Map(ALL_LESSONS.flatMap((lesson) => lesson.exercises).map((exercise) => [exercise.id, exercise]));
 
 // A lesson in progress is kept for this tab, so reloading the page picks up where the student stopped.
+// The key includes the student, so someone who signs in on the same tab never picks up another's lesson.
 const review = params.has("review");
-const SAVED_KEY = `encoder-lesson:${review ? "review" : params.get("id")}`;
+const SAVED_KEY = `encoder-lesson:${user.uid}:${review ? "review" : params.get("id")}`;
 
 function readSaved() {
     try {
@@ -754,6 +755,10 @@ function confetti(container) {
     setTimeout(() => layer.remove(), 3000);
 }
 
+// One id per finished attempt, kept if saving is retried, so the server never counts it twice.
+const resultId = crypto.randomUUID();
+let finishLabel;
+
 async function finish() {
     const firstTry = lesson.exercises.length - missed.size;
     const xp = baseXp + EXERCISE_XP * firstTry;
@@ -762,11 +767,31 @@ async function finish() {
     renderSteps();
     ui.action.disabled = true;
     mascot.hush();
+
+    // The result is kept before the lesson in progress is cleared, so there is always one of them to come back to.
+    let sent;
+    finishLabel ??= ui.action.textContent;
+    ui.action.textContent = "Salvando...";
+    try {
+        ({ sent } = await recordSession({
+            id: resultId,
+            lessonId: lesson.id,
+            xp,
+            missed: ids([...missed]),
+            passed: ids(lesson.exercises.filter((exercise) => !missed.has(exercise)))
+        }));
+    } catch (error) {
+        console.error("Could not save progress", error);
+        toast("Não conseguimos salvar seu resultado. Verifique sua conexão e tente de novo.", "error");
+        ui.action.textContent = "Tentar de novo";
+        ui.action.disabled = false;
+        return;
+    }
+    ui.action.textContent = finishLabel;
+    writeSaved(null);
     // Finishing the last main lesson of a unit is its own moment: the aurora lights up.
-    const unit = lesson.track.units?.find((candidate) => candidate.lessons.includes(lesson));
-    const unitDone = !review && unit && unit.lessons.filter((other) => !other.creative)
-        .every((other) => other === lesson || data.completedLessons.includes(other.id));
-    $("celebration").classList.toggle("is-unit-done", Boolean(unitDone));
+    const unitDone = completesUnit(lesson, data.completedLessons);
+    $("celebration").classList.toggle("is-unit-done", unitDone);
     if (unitDone) $("celebration-title").textContent = "Unidade completa!";
     play(unitDone ? "unit" : "done");
     $("repeat").href = review ? "lesson.html?review" : `lesson.html?id=${lesson.id}`;
@@ -805,7 +830,7 @@ async function finish() {
     dialog.showModal();
     host.mood("cheer");
     host.say(rankedUp ? `Agora você é ${after.name}!`
-        : unitDone ? `Unidade completa! A aurora acendeu sobre "${unit.title}".`
+        : unitDone ? `Unidade completa! A aurora acendeu sobre "${lesson.unit.title}".`
         : review ? "Revisão feita! Seus erros estão sumindo."
         : lesson.machine ? "Tudo funcionando de novo! Você é demais!"
         : lesson.challenge ? "Desafio vencido! Que orgulho!"
@@ -816,15 +841,10 @@ async function finish() {
     confetti(dialog);
 
     try {
-        await recordSession({
-            lessonId: lesson.id,
-            xp,
-            missed: ids([...missed]),
-            passed: ids(lesson.exercises.filter((exercise) => !missed.has(exercise)))
-        });
+        await sent;
     } catch (error) {
         // The result stays on this device and is sent the next time a page loads.
-        console.error("Could not save progress", error);
+        console.error("Could not send progress", error);
         toast("Sem conexão agora. Seu progresso ficou guardado e será salvo quando você voltar.", "error");
     }
 }
@@ -840,13 +860,14 @@ ui.action.addEventListener("click", async () => {
         else showResult(result);
         return;
     }
+    // Past the last step the button only appears again to retry a save that failed.
+    if (index === queue.length) return finish();
     results[index] ??= true;
     index += 1;
     if (index < queue.length) {
         saveState();
         render();
     } else {
-        writeSaved(null);
         finish();
     }
 });

@@ -1,0 +1,38 @@
+// When finishing a lesson completes its unit: `npm run test:units` in this folder.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { completesUnit, findLesson, TRACKS } from "../js/content.js";
+
+const unit = TRACKS.find((track) => track.id === "python").units[0];
+const required = unit.lessons.filter((lesson) => !lesson.creative);
+const creative = unit.lessons.find((lesson) => lesson.creative);
+const last = required.at(-1);
+const allBut = (lesson) => required.filter((other) => other !== lesson).map((other) => other.id);
+
+test("every lesson knows its unit", () => {
+    for (const track of TRACKS) {
+        for (const each of track.units) assert.ok(each.lessons.every((lesson) => lesson.unit === each));
+    }
+});
+
+test("a review has no unit and completes nothing", () => {
+    const review = { title: "Revisão", review: true, teach: [], exercises: findLesson("py-1").exercises };
+    assert.equal(completesUnit(review, allBut(last)), false);
+});
+
+test("the last required lesson completes the unit", () => {
+    assert.equal(completesUnit(last, allBut(last)), true);
+});
+
+test("a required lesson with another still open does not", () => {
+    assert.equal(completesUnit(last, allBut(last).slice(1)), false);
+});
+
+test("replaying a lesson in a finished unit does not", () => {
+    assert.equal(completesUnit(last, required.map((lesson) => lesson.id)), false);
+});
+
+test("a creative lesson after the unit is finished does not", () => {
+    assert.ok(creative, "the first Python unit should have a creative lesson");
+    assert.equal(completesUnit(creative, required.map((lesson) => lesson.id)), false);
+});
