@@ -65,11 +65,12 @@ than the security rules accept in one save.
 cd tests
 npm ci
 npx playwright install chromium   # once
+npm run test:units                # lesson logic, in Node
 npm run test:content              # lesson content, in a headless browser
 npm run test:rules                # Firestore rules, on the emulator (needs Java 21)
 ```
 
-Both run on every push and pull request (`.github/workflows/test.yml`).
+All three run on every push and pull request (`.github/workflows/test.yml`).
 
 ## Deploying
 

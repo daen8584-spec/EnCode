@@ -34,6 +34,7 @@ const codeOf = (lesson, language) => lesson.exercises
     .join("\n");
 
 for (const track of TRACKS) {
+    for (const unit of track.units) for (const lesson of unit.lessons) lesson.unit = unit;
     track.lessons = track.units.flatMap((unit) => unit.lessons);
     const learned = [];
     track.lessons.forEach((lesson, i) => {
@@ -55,3 +56,10 @@ export const ALL_LESSONS = TRACKS.flatMap((track) => track.lessons);
 export const findTrack = (id) => TRACKS.find((track) => track.id === id) ?? TRACKS[0];
 
 export const findLesson = (id) => ALL_LESSONS.find((lesson) => lesson.id === id);
+
+// Whether finishing this lesson completes its unit for the first time. Reviews have no unit,
+// creative lessons are optional, and replaying a lesson never completes anything new.
+export function completesUnit(lesson, completedIds) {
+    if (!lesson.unit || lesson.creative || completedIds.includes(lesson.id)) return false;
+    return lesson.unit.lessons.every((other) => other.creative || other === lesson || completedIds.includes(other.id));
+}

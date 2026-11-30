@@ -1,6 +1,6 @@
 import { codeKeys, insertText } from "./code-keys.js";
 import { requireUser } from "./auth.js";
-import { ALL_LESSONS, findLesson } from "./content.js";
+import { ALL_LESSONS, completesUnit, findLesson } from "./content.js";
 import { $, h, shuffle, toast } from "./dom.js";
 import { checkBlank, checkCode, checkFree, checkOrder, describeGiven, runWithGiven } from "./grading.js";
 import { annotate } from "./keywords.js";
@@ -763,10 +763,8 @@ async function finish() {
     ui.action.disabled = true;
     mascot.hush();
     // Finishing the last main lesson of a unit is its own moment: the aurora lights up.
-    const unit = lesson.track.units?.find((candidate) => candidate.lessons.includes(lesson));
-    const unitDone = !review && unit && unit.lessons.filter((other) => !other.creative)
-        .every((other) => other === lesson || data.completedLessons.includes(other.id));
-    $("celebration").classList.toggle("is-unit-done", Boolean(unitDone));
+    const unitDone = completesUnit(lesson, data.completedLessons);
+    $("celebration").classList.toggle("is-unit-done", unitDone);
     if (unitDone) $("celebration-title").textContent = "Unidade completa!";
     play(unitDone ? "unit" : "done");
     $("repeat").href = review ? "lesson.html?review" : `lesson.html?id=${lesson.id}`;
@@ -805,7 +803,7 @@ async function finish() {
     dialog.showModal();
     host.mood("cheer");
     host.say(rankedUp ? `Agora você é ${after.name}!`
-        : unitDone ? `Unidade completa! A aurora acendeu sobre "${unit.title}".`
+        : unitDone ? `Unidade completa! A aurora acendeu sobre "${lesson.unit.title}".`
         : review ? "Revisão feita! Seus erros estão sumindo."
         : lesson.machine ? "Tudo funcionando de novo! Você é demais!"
         : lesson.challenge ? "Desafio vencido! Que orgulho!"
