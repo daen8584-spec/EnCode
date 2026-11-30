@@ -95,3 +95,26 @@ test("a chest opened yesterday can be opened again today", async () => {
     assert.equal(await claimChest(FS, db, ANA, { date: localDate(), reward: 15 }), 15);
     assert.equal((await read(db)).xp, 25);
 });
+
+test("two devices saving different results at once keep both", async () => {
+    for (let round = 0; round < 10; round++) {
+        await env.clearFirestore();
+        const saved = await Promise.all([applySession(FS, tab(ANA), ANA, lesson(`a${round}`)), applySession(FS, tab(ANA), ANA, review(`r${round}`))]);
+        assert.deepEqual(saved, [true, true]);
+        assert.equal((await read(tab(ANA))).xp, 25, `round ${round}`);
+    }
+});
+
+test("many tabs opening the same chest at once get one reward", async () => {
+    for (let round = 0; round < 10; round++) {
+        await env.clearFirestore();
+        const claim = { date: localDate(), reward: 20 };
+        const rewards = await Promise.all([1, 2, 3].map(() => claimChest(FS, tab(ANA), ANA, claim)));
+        assert.deepEqual(rewards.filter((reward) => reward !== null), [20], `round ${round}`);
+    }
+});
+
+test("a save the rules really refuse still fails", async () => {
+    const tooMuch = { ...lesson("big"), xp: 51 };
+    await assert.rejects(applySession(FS, tab(ANA), ANA, tooMuch), { code: "permission-denied" });
+});

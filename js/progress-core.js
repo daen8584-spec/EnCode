@@ -53,10 +53,24 @@ export function sessionChanges(data, { lessonId, xp, missed, passed, date }) {
     };
 }
 
+// When two transactions race, the rules can check the loser's write against data that changed after it
+// read it (say, less XP than the document now has) and refuse it as permission-denied instead of asking
+// for a retry. Running it again reads fresh data. A write the rules really refuse is refused every time.
+async function retryRefused(run, attempts = 3) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await run();
+        } catch (error) {
+            if (error.code !== "permission-denied" || attempt === attempts) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 100 + Math.random() * 200));
+        }
+    }
+}
+
 // Applies one finished session. Its id gets a receipt in users/{uid}/results in the same
 // transaction, so sending it again (after a lost reply or a closed tab) changes nothing.
 // Resolves to false when the session was already saved.
-export const applySession = ({ doc, runTransaction }, db, uid, session) => runTransaction(db, async (transaction) => {
+export const applySession = ({ doc, runTransaction }, db, uid, session) => retryRefused(() => runTransaction(db, async (transaction) => {
     const ref = doc(db, "users", uid);
     const receipt = doc(db, "users", uid, "results", session.id);
     const snapshot = await transaction.get(ref);
@@ -64,16 +78,16 @@ export const applySession = ({ doc, runTransaction }, db, uid, session) => runTr
     transaction.set(ref, sessionChanges({ ...DEFAULTS, ...snapshot.data() }, session), { merge: true });
     transaction.set(receipt, { date: session.date });
     return true;
-});
+}));
 
 // Opens the daily chest once per day, even with the dashboard open in two tabs.
 // `date` and `reward` are picked by the caller, so a retried transaction keeps them.
 // Resolves to the reward, or null when the chest was already opened that day.
-export const claimChest = ({ doc, runTransaction }, db, uid, { date, reward }) => runTransaction(db, async (transaction) => {
+export const claimChest = ({ doc, runTransaction }, db, uid, { date, reward }) => retryRefused(() => runTransaction(db, async (transaction) => {
     const ref = doc(db, "users", uid);
     const snapshot = await transaction.get(ref);
     const data = { ...DEFAULTS, ...snapshot.data() };
     if (data.chestOpened === date) return null;
     transaction.set(ref, { xp: data.xp + reward, chestOpened: date }, { merge: true });
     return reward;
-});
+}));
