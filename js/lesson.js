@@ -72,15 +72,16 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const short = (text) => text.length > 28 ? `${text.slice(0, 26)}...` : text;
 const list = (items) => items.length > 1 ? `${items.slice(0, -1).join(", ")} e ${items.at(-1)}` : items.join("");
 
-await requireUser();
+const user = await requireUser();
 const data = await loadUserData();
 const params = new URLSearchParams(location.search);
 
 const exercisesById = new Map(ALL_LESSONS.flatMap((lesson) => lesson.exercises).map((exercise) => [exercise.id, exercise]));
 
 // A lesson in progress is kept for this tab, so reloading the page picks up where the student stopped.
+// The key includes the student, so someone who signs in on the same tab never picks up another's lesson.
 const review = params.has("review");
-const SAVED_KEY = `encoder-lesson:${review ? "review" : params.get("id")}`;
+const SAVED_KEY = `encoder-lesson:${user.uid}:${review ? "review" : params.get("id")}`;
 
 function readSaved() {
     try {
