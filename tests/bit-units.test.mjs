@@ -124,3 +124,36 @@ test("\"Como faço…?\" finds the word for the open file's language", () => {
     assert.equal(answer("Como faço um link para a outra página?", { language: "html" }).entry.term, "a");
     assert.equal(answer("qual é a capital da França?", { language: "html" }).kind, "unknown");
 });
+
+const applied = (project, fix) => {
+    const text = project.entries[fix.path].text;
+    return text.slice(0, fix.from) + fix.insert + text.slice(fix.to);
+};
+
+test("commented-out code and attributes like data-src are not links", () => {
+    const project = site();
+    addFile(project, "", "teste.html", [
+        "<html><head></head><body>",
+        '<!-- <img src="old.png"> -->',
+        '<img data-src="pending.png" src="imagens/bit.webp" alt="">',
+        "</body></html>"
+    ].join("\n"));
+    assert.deepEqual(brokenLinks(project).filter((finding) => finding.file === "teste.html"), []);
+
+    // A <link> inside a comment does not style the page either.
+    addFile(project, "", "comentada.html", '<html><head>\n<!-- <link rel="stylesheet" href="css/style.css"> -->\n</head><body></body></html>');
+    assert.ok(unstyledPages(project).some((finding) => finding.file === "comentada.html"));
+});
+
+test("Corrigir caminho changes only the path and keeps ?query and #part", () => {
+    const project = site();
+    addFile(project, "", "menu.html", '<a href="sobre.html?tema=azul#bio">Sobre</a>');
+    const [finding] = brokenLinks(project).filter((item) => item.file === "menu.html");
+    assert.equal(applied(project, finding.fixes[0]), '<a href="paginas/sobre.html?tema=azul#bio">Sobre</a>');
+});
+
+test("CSS comments are not links", () => {
+    const project = site();
+    project.entries["css/style.css"].text += '\n/* body { background: url("velho.png"); } */\n';
+    assert.deepEqual(brokenLinks(project), []);
+});

@@ -804,7 +804,7 @@ function renderFinding(finding) {
         h("button", { className: "finding-where", type: "button", textContent: where, title: "Abrir no código", onclick: () => goTo(finding.file, finding.line) }),
         h("p", { textContent: finding.text }),
         finding.fixes.length ? h("div", { className: "finding-fixes" }, finding.fixes.map((fix) => h("button", {
-            className: "button is-small", type: "button", textContent: fix.label, onclick: () => applyFix(fix)
+            className: "button is-small", type: "button", textContent: fix.label, onclick: () => applyFix(finding.id, fix.label)
         }))) : null);
 }
 
@@ -858,12 +858,15 @@ function goTo(file, line) {
     }
 }
 
-// Applies one fix the student chose, as a single edit they can undo.
-function applyFix(fix) {
-    const entry = project.entries[fix.path];
-    if (entry?.type !== "file" || entry.text.slice(fix.from, fix.to) !== fix.original) {
-        refreshChecks();
-        return toast("O código mudou desde que olhei. Veja de novo o que encontrei.", "info");
+// Applies one fix the student chose, as a single edit they can undo. The fix shown may be older than
+// the code, so the project is checked again first: the same fix, worked out on the current text, is
+// applied; if the problem is gone (say, the student already added the <link>), nothing changes.
+function applyFix(findingId, label) {
+    refreshChecks();
+    const fix = findings.find((finding) => finding.id === findingId)?.fixes.find((option) => option.label === label);
+    if (!fix || project.entries[fix.path]?.type !== "file") {
+        renderPanel();
+        return toast("Parece que isso já foi resolvido.", "info");
     }
     if (activePath !== fix.path) openFile(fix.path);
     view.dispatch({

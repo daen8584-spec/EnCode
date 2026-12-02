@@ -572,3 +572,34 @@ test("on a tablet, Bit opens from the top bar and a finding takes the student to
     assert.deepEqual(errors, []);
     await context.close();
 });
+
+test("Ligar uses the page as it is when tapped, and does nothing once the page already has its stylesheet", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Ligar");
+    await page.locator("#tree .tree-item", { hasText: /^index\.html$/ }).click();
+    await page.locator("#add-file").click();
+    await page.locator("#dialog input[type=text]").fill("extra.html");
+    await page.locator("#dialog-confirm").click();
+    await openBit(page);
+    const offer = page.locator("#bit-findings .finding", { hasText: "Quer ligar css/style.css" });
+    await offer.waitFor();
+
+    // The page changes while the offer is on screen.
+    await replaceInEditor(page, "<title>", '<meta name="description" content="Extra">\n    <title>');
+    await offer.getByRole("button", { name: "Ligar" }).click();
+    const text = await editorText(page);
+    assert.match(text, /<meta name="description" content="Extra">\n    <title>extra<\/title>\n    <link rel="stylesheet" href="css\/style\.css">\n<\/head>/);
+
+    // Undo, add the link by hand, then tap an old Ligar button: nothing is added twice.
+    await page.locator(".symbols [title=Desfazer]").click();
+    await openBit(page);
+    const again = page.locator("#bit-findings .finding", { hasText: "Quer ligar css/style.css" });
+    await again.waitFor();
+    await replaceInEditor(page, "</head>", '    <link rel="stylesheet" href="css/style.css">\n</head>');
+    await again.getByRole("button", { name: "Ligar" }).click();
+    assert.equal((await editorText(page)).match(/<link rel="stylesheet"/g).length, 1);
+    await page.locator(".toast", { hasText: "já foi resolvido" }).waitFor();
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
