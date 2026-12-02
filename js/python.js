@@ -89,6 +89,14 @@ export async function runPython(code, { input = () => "", onOutput, files, entry
         }
     };
 
+    // Where the error happened, for a project: the innermost file of the traceback and its line.
+    const locate = (error) => {
+        const frame = error?.traceback?.[0];
+        if (!frame?.lineno || !files) return null;
+        const file = frame.filename === "<stdin>.py" ? entry : frame.filename?.startsWith("./") ? folder + frame.filename.slice(2) : null;
+        return file && files[file] !== undefined ? { file, line: frame.lineno } : null;
+    };
+
     Sk.configure({
         __future__: Sk.python3,
         execLimit: TIME_LIMIT_MS,
@@ -115,6 +123,6 @@ export async function runPython(code, { input = () => "", onOutput, files, entry
         return { output };
     } catch (error) {
         if (error instanceof StoppedError || signal?.aborted) return { output, stopped: true };
-        return { output, error: explainError(String(error)) };
+        return { output, error: explainError(String(error)), location: locate(error) };
     }
 }

@@ -37,7 +37,7 @@ sign-in is refused.
 | `js/grading.js` | How answers are checked: Python by its output, HTML by its parsed tree, CSS by resolved values |
 | `js/progress.js` | Loading and saving a student's progress |
 | `js/progress-core.js` | How a finished lesson changes progress, and the transactions that save it. No Firebase imports, so the tests run it too |
-| `js/estudio.js`, `js/studio-*.js`, `css/estudio.css` | Estúdio Web, where students build a website from HTML and CSS files, or a Python program. `studio-project.js` (files and folders), `studio-store.js` (saving on the device) and `studio-zip.js` (the download) have no DOM, so Node tests them |
+| `js/estudio.js`, `js/studio-*.js`, `css/estudio.css` | Estúdio Web, where students build a website from HTML and CSS files, or a Python program, with Bit's help. `studio-project.js` (files and folders), `studio-store.js` (saving on the device), `studio-zip.js` (the download), `studio-links.js` (links between files) and `studio-bit.js` (answers to questions) have no DOM, so Node tests them |
 | `js/game.js`, `js/xp.js` | Ranks, daily missions, the chest, and how much XP each lesson pays |
 | `firestore.rules` | Who may read and write what. Each student can only touch their own `users/{uid}` |
 | `vendor/` | Third-party code served from this site (Skulpt, CodeMirror), in folders named after their version or content |
@@ -102,6 +102,29 @@ same Skulpt runner as the lessons (`js/python.js`), including `input()` and the 
 `import` the project's other `.py` files beside it, and each run imports them fresh, so an edit shows
 up on the next run. Project code runs exactly as written (`normalize: false`), the same text that is
 in the ZIP, so it prints the same as with Python 3 on a computer.
+
+### Bit's help
+
+Bit checks the project as the student types and shows what it found in a panel (tap Bit or the
+**Bit** button). Every finding names the file and line, and a tap opens the code there. Bit never
+changes code by itself: a fix is a button the student chooses, applied as one edit that **Desfazer**
+undoes. `js/studio-checks.js` gathers:
+
+- links to a stylesheet, image or page that is not where the link says (`studio-links.js`). When one
+  file with that name exists elsewhere, **Corrigir caminho** rewrites the link relative to the file
+  that has it; when there are several, the student picks one;
+- a page with no CSS in a project that has some, as an offer ("Quer ligar css/style.css a esta
+  página?"), since a page may use inline styles or none;
+- CSS the browser does not recognize, through `CSS.supports()`, with a fix for a misspelled property,
+  a Portuguese color name or a number without a unit; and syntax errors found by the editor's parser;
+- HTML tags closed with another name, or never closed;
+- the error of the last Python run, in the file and line where it happened (even in an imported
+  file), marked as possibly fixed once the code changes.
+
+Questions typed to Bit (`studio-bit.js`) are answered from the lessons and the project: a direct question about a word
+("O que é margin?") comes first, from the lessons' word cards; a question about something not working
+("Por que minha página está sem cor?") leads with what Bit found on that topic, or says it found
+nothing and suggests the closest lesson; "Como faço…?" is matched to the lesson word that does it.
 
 The editor is CodeMirror 6, bundled into one file that only `estudio.html` loads. To rebuild it
 after changing `tools/codemirror/package.json` or `entry.js`:

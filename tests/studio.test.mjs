@@ -397,3 +397,178 @@ test("in a site with HTML and Python, the result follows the open file", async (
     assert.deepEqual(errors, []);
     await context.close();
 });
+
+// ---------- Bit ----------
+
+// Replaces the first `from` in the open file with `to`, as one edit.
+const replaceInEditor = (page, from, to) => page.locator(".cm-editor").evaluate(async (element, [from, to, url]) => {
+    const view = (await import(url)).EditorView.findFromDOM(element);
+    const at = view.state.doc.toString().indexOf(from);
+    view.dispatch({ changes: { from: at, to: at + from.length, insert: to } });
+}, [from, to, CODEMIRROR]);
+
+async function openBit(page) {
+    if (await page.locator("#bit-panel").isHidden()) await page.locator("#bit-open").click();
+    await page.locator("#bit-panel:not([hidden])").waitFor();
+}
+
+async function askBit(page, question) {
+    await openBit(page);
+    await page.locator("#bit-question").fill(question);
+    await page.locator("#bit-ask button").click();
+}
+
+// Waits until the preview's heading is (or is not) the given color; the preview refreshes shortly after an edit.
+async function expectH1Color(page, color, { not = false } = {}) {
+    const deadline = Date.now() + 5000;
+    let seen;
+    while (Date.now() < deadline) {
+        seen = await page.frameLocator("#preview").locator("h1").evaluate((element) => getComputedStyle(element).color).catch(() => null);
+        if (seen && (seen === color) !== not) return;
+        await page.waitForTimeout(100);
+    }
+    assert.fail(`heading color ${seen} ${not ? "is still" : "is not"} ${color}`);
+}
+
+test("Bit finds a broken stylesheet link, explains it, fixes it with one tap, and undo puts it back", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Bit Ajuda");
+    await openInTree(page, "sobre.html");
+    await replaceInEditor(page, 'href="../css/style.css"', 'href="style.css"');
+    await page.frameLocator("#preview").locator("h1", { hasText: "Sobre mim" }).waitFor();
+    await expectH1Color(page, BLUE, { not: true }); // without its stylesheet the heading is not blue
+
+    await page.locator("#bit-count-bar", { hasText: "1" }).waitFor();
+    await openBit(page);
+    const finding = page.locator("#bit-findings .finding", { hasText: "style.css" });
+    assert.equal(await finding.locator(".finding-where").textContent(), "paginas/sobre.html · linha 6");
+    assert.match(await finding.textContent(), /Ele está em css\/style\.css/);
+
+    await finding.getByRole("button", { name: "Corrigir caminho" }).click();
+    assert.match(await editorText(page), /href="\.\.\/css\/style\.css"/);
+    await expectH1Color(page, BLUE);
+    await page.locator("#bit-count-bar").waitFor({ state: "hidden" });
+
+    // One undo restores exactly what the student had.
+    await page.locator(".symbols [title=Desfazer]").click();
+    assert.match(await editorText(page), /href="style\.css"/);
+    assert.doesNotMatch(await editorText(page), /\.\.\/css\/style\.css/);
+    await expectH1Color(page, BLUE, { not: true });
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("with two stylesheets of the same name, Bit lets the student choose", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Dois Estilos");
+    await page.locator("#add-folder").click();
+    await page.locator("#dialog input[type=text]").fill("temas");
+    await page.locator("#dialog-confirm").click();
+    await page.locator("#add-file").click();
+    await page.locator("#dialog input[type=text]").fill("style.css");
+    await page.locator("#dialog-confirm").click();
+    await openInTree(page, "sobre.html");
+    await replaceInEditor(page, 'href="../css/style.css"', 'href="style.css"');
+
+    await openBit(page);
+    const finding = page.locator("#bit-findings .finding", { hasText: "Qual deles" });
+    await finding.waitFor();
+    assert.deepEqual(await finding.locator(".finding-fixes button").allTextContents(), ["Usar css/style.css", "Usar temas/style.css"]);
+    await finding.getByRole("button", { name: "Usar temas/style.css" }).click();
+    assert.match(await editorText(page), /href="\.\.\/temas\/style\.css"/);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("a Python error in an imported file opens that file at the line, and goes stale after an edit", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Erro", "python");
+    await openInTree(page, "jogo.py");
+    await replaceInEditor(page, 'return "Olá, "', 'return 1 / 0 + "Olá, "');
+    await openInTree(page, "main.py");
+    await runAndAnswer(page, "Ana");
+    await page.locator("#console .console-goto", { hasText: "Ver jogo.py, linha 2" }).waitFor();
+
+    await openBit(page);
+    const finding = page.locator("#bit-findings .finding.is-python");
+    assert.equal(await finding.locator(".finding-where").textContent(), "jogo.py · linha 2");
+    await finding.locator(".finding-where").click();
+    assert.equal(await page.locator(".file-tab.is-active button").first().getAttribute("title"), "jogo.py");
+    const cursorLine = await page.locator(".cm-editor").evaluate(async (element, url) => {
+        const view = (await import(url)).EditorView.findFromDOM(element);
+        return view.state.doc.lineAt(view.state.selection.main.head).number;
+    }, CODEMIRROR);
+    assert.equal(cursorLine, 2);
+
+    // After an edit, Bit no longer says the error is there for sure.
+    await replaceInEditor(page, "1 / 0 + ", "");
+    await openBit(page);
+    await page.locator("#bit-findings .finding.is-python.is-stale").waitFor();
+    assert.match(await page.locator("#bit-findings .finding.is-python").textContent(), /Execute de novo para conferir/);
+    await page.locator("#bit-count").waitFor({ state: "hidden" });
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("Bit answers a direct question first, leads with the stylesheet for a page without color, and says when it finds nothing", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Perguntas");
+    await openInTree(page, "index.html");
+    await replaceInEditor(page, 'src="imagens/bit.webp"', 'src="bit.webp"');
+
+    await askBit(page, "O que é margin?");
+    await page.locator("#bit-answer h4", { hasText: "margin" }).waitFor();
+    assert.match(await page.locator("#bit-answer .bit-lesson").textContent(), /Espaçamento/);
+
+    await replaceInEditor(page, 'href="css/style.css"', 'href="estilo.css"');
+    await askBit(page, "Por que minha página está sem cor?");
+    const first = page.locator("#bit-answer .finding").first();
+    await first.waitFor();
+    assert.match(await first.textContent(), /arquivo de estilo "estilo\.css"/);
+    assert.equal(await page.locator("#bit-answer .finding", { hasText: "imagem" }).count(), 0, "the broken image is listed below, not as the answer");
+    assert.equal(await page.locator("#bit-findings .finding", { hasText: "imagem" }).count(), 1);
+
+    await replaceInEditor(page, 'href="estilo.css"', 'href="css/style.css"');
+    await askBit(page, "Por que minha página está sem cor?");
+    await page.locator("#bit-answer", { hasText: "Não encontrei nada no seu projeto que explique isso." }).waitFor();
+    assert.match(await page.locator("#bit-answer .bit-lesson").textContent(), /Cor do texto/);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("Bit uses the browser's own CSS check and offers the fix", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Css");
+    await openInTree(page, "style.css");
+    await replaceInEditor(page, "color: #2f6fe4;", "colr: #2f6fe4;");
+    await openBit(page);
+    const finding = page.locator("#bit-findings .finding", { hasText: 'propriedade "colr"' });
+    await finding.waitFor();
+    await finding.getByRole("button", { name: "Trocar por color" }).click();
+    assert.match(await editorText(page), /h1 \{\n    color: #2f6fe4;/);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("on a tablet, Bit opens from the top bar and a finding takes the student to the code", async () => {
+    const { context, page, errors } = await openStudio({ ...devices["Galaxy Tab S4"] });
+    await createSite(page, "Tablet Bit");
+    await replaceInEditor(page, 'href="css/style.css"', 'href="style.css"');
+    await page.locator("#bit-count-bar", { hasText: "1" }).waitFor();
+    await page.locator("#bit-open").tap();
+    await page.locator("#bit-findings .finding-where").tap();
+    await page.locator("#bit-panel").waitFor({ state: "hidden" });
+    assert.ok(await page.locator(".cm-editor").isVisible(), "the code is on screen");
+
+    await page.locator("#bit-open").tap();
+    await page.getByRole("button", { name: "Corrigir caminho" }).tap();
+    assert.match(await editorText(page), /href="css\/style\.css"/);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});

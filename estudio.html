@@ -26,6 +26,9 @@
             <span class="save-state" id="save-state" role="status"></span>
         </div>
         <div class="studio-actions" id="project-actions" hidden>
+            <button class="button is-ghost is-small bit-open" id="bit-open" type="button" aria-controls="bit-panel" aria-expanded="false">
+                Bit<span class="bit-count" id="bit-count-bar" hidden></span>
+            </button>
             <button class="button is-ghost is-small" id="to-projects" type="button">Meus sites</button>
             <button class="button is-small" id="download" type="button">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>Baixar
@@ -110,7 +113,26 @@
         </section>
     </main>
 
-    <div class="studio-bit bubble-left" id="bit"></div>
+    <div class="studio-bit bubble-left" id="bit">
+        <span class="bit-count" id="bit-count" hidden></span>
+    </div>
+
+    <aside class="bit-panel" id="bit-panel" aria-label="Ajuda do Bit" hidden>
+        <div class="bit-panel-head">
+            <h2>Bit</h2>
+            <button class="tool" id="bit-close" type="button" aria-label="Fechar" title="Fechar">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+        <form class="bit-ask" id="bit-ask">
+            <input id="bit-question" type="text" autocomplete="off" enterkeyhint="send"
+                placeholder="Pergunte: Como faço uma lista?" aria-label="Pergunta para o Bit">
+            <button class="button is-small" type="submit">Perguntar</button>
+        </form>
+        <div class="bit-answer" id="bit-answer" aria-live="polite"></div>
+        <h3 class="bit-section">O que encontrei no seu projeto</h3>
+        <ul class="bit-findings" id="bit-findings"></ul>
+    </aside>
 
     <dialog class="studio-dialog" id="dialog">
         <form method="dialog" id="dialog-form">

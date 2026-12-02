@@ -624,3 +624,158 @@ body[data-screen="projects"] .studio-bit { width: 120px; }
 @media (min-width: 900px) {
     body[data-screen="workspace"] .studio-bit { width: 64px; }
 }
+
+/* ---------- Bit's help ---------- */
+
+.bit-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--error);
+    color: #fff;
+    font: 800 12px var(--font);
+}
+
+.studio-bit > .bit-count {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    z-index: 3;
+}
+
+.bit-open .bit-count { margin-left: 6px; }
+
+.bit-panel {
+    position: fixed;
+    right: 16px;
+    bottom: 96px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    width: min(400px, calc(100vw - 32px));
+    max-height: min(640px, calc(100dvh - 170px));
+    overflow: auto;
+    padding: 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.bit-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.bit-panel h2 { margin: 0; font-family: var(--display); font-size: 22px; }
+
+.bit-ask {
+    display: flex;
+    gap: 8px;
+    margin: 10px 0 12px;
+}
+
+.bit-ask input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font: 500 15px var(--font);
+}
+
+.bit-ask input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.bit-answer > * { margin: 0 0 8px; }
+.bit-answer h4 { font-size: 16px; }
+.bit-answer code { font-family: var(--mono); color: var(--primary); }
+
+.bit-answer pre {
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-radius: 10px;
+    background: var(--code-bg);
+    color: var(--code-text);
+    font: 500 13px/1.5 var(--mono);
+    white-space: pre-wrap;
+}
+
+.bit-lesson { display: inline-block; font-weight: 700; }
+
+.bit-section {
+    margin: 10px 0 8px;
+    padding-top: 12px;
+    border-top: 1.5px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.bit-findings {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.finding {
+    padding: 10px 12px;
+    border: 1.5px solid var(--border);
+    border-left: 4px solid var(--error);
+    border-radius: 12px;
+}
+
+.finding p { margin: 4px 0 0; font-size: 14px; }
+.finding.is-unstyled-page { border-left-color: var(--primary); }
+.finding.is-stale { border-left-color: var(--border-strong); opacity: 0.8; }
+.finding.is-clear { border-left-color: var(--success); color: var(--muted); }
+
+.finding-where {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary);
+    font: 700 13px var(--mono);
+    text-align: left;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.finding-fixes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.finding-fixes .button { text-transform: none; }
+
+.console-goto {
+    margin-top: 6px;
+    padding: 4px 10px;
+    border: 1px solid #ff8fa3;
+    border-radius: 8px;
+    background: transparent;
+    color: #ff8fa3;
+    font: 600 13px var(--mono);
+    cursor: pointer;
+}
+
+@media (max-width: 899px) {
+    .bit-panel {
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        width: auto;
+        max-height: 75dvh;
+    }
+}

@@ -4,6 +4,8 @@ import { requireUser } from "./auth.js";
 import { $, h, toast } from "./dom.js";
 import { createMascot } from "./mascot.js";
 import { runPython } from "./python.js";
+import { answer } from "./studio-bit.js";
+import { checkProject, isProblem } from "./studio-checks.js";
 import { IMAGES } from "./studio-images.js";
 import { previewDocument } from "./studio-preview.js";
 import {
@@ -197,11 +199,15 @@ function openProject(id) {
     previewPage = pagesOf(project).includes(saved.page) ? saved.page : first && extensionOf(first) === "html" ? first : pagesOf(project)[0] ?? null;
     activePath = null;
     runPath = null;
+    pythonRun = null;
+    lastAnswer = null;
+    $("bit-question").value = "";
     resultMode = "page";
     clearConsole();
     if (first) openFile(first);
     else renderFiles();
     renderPreview();
+    refreshChecks();
     showPane(saved.pane ?? "code");
     speak("Escreva no código e veja o resultado ao lado. Toque em mim se quiser uma dica!");
 }
@@ -413,6 +419,7 @@ const baseExtensions = [
         // Keep the stored state current, so renaming or moving the open file never brings back an older one.
         states.set(activePath, update.state);
         if (!update.docChanged) return;
+        if (extensionOf(activePath) === "py") pythonEdits += 1;
         setText(project, activePath, update.state.doc.toString());
         changed({ tree: false });
     })
@@ -607,8 +614,20 @@ async function runProgram() {
                 shown = text.length;
             }
         });
+        pythonRun = result.error ? { error: result.error, location: result.location, entry: target, edits: pythonEdits } : null;
+        refreshChecks();
         if (result.stopped) consoleOut.append(h("span", { className: "is-hint", textContent: `${tail()}Execução parada.` }));
-        else if (result.error) consoleOut.append(h("span", { className: "is-error", textContent: `${tail()}${result.error}` }));
+        else if (result.error) {
+            const where = result.location;
+            consoleOut.append(h("span", { className: "is-error", textContent: `${tail()}${result.error}` }));
+            if (where) {
+                consoleOut.append("\n", h("button", {
+                    className: "console-goto", type: "button", textContent: `Ver ${where.file}, linha ${where.line}`,
+                    onclick: () => goTo(where.file, where.line)
+                }));
+                speak(`O erro está em ${where.file}, linha ${where.line}. Toque em mim para ver.`);
+            }
+        }
         else if (!consoleOut.textContent) consoleOut.append(h("span", { className: "is-hint", textContent: "(sem saída)" }));
     } catch (error) {
         console.error(error);
@@ -666,6 +685,7 @@ function changed({ tree = true } = {}) {
     if (tree) renderFiles();
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, 300);
+    scheduleChecks();
     const big = sizeOf(project) > MAX_PROJECT_BYTES;
     if (big && !warnedSize) toast("Seu site está ficando grande demais. Divida em arquivos menores ou apague o que não usa.", "error");
     warnedSize = big;
@@ -725,10 +745,145 @@ const TIPS = [
     "O botão Executar roda o arquivo .py que você abriu por último. Para rodar o programa todo, abra o main.py."
 ];
 let tip = 0;
-bit.root.addEventListener("click", () => {
-    speak(TIPS[tip++ % TIPS.length]);
-    bit.mood("happy");
-    setTimeout(() => bit.rest(), 900);
+
+// ---------- Bit's help ----------
+
+let findings = [];
+let pythonRun = null;     // the last run that ended with an error: { error, location, entry, edits }
+let pythonEdits = 0;      // edits to .py files, to tell when that error may already be fixed
+let lastAnswer = null;
+let checkTimer = 0;
+const panel = $("bit-panel");
+
+function scheduleChecks() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(refreshChecks, 500);
+}
+
+function refreshChecks() {
+    clearTimeout(checkTimer);
+    if (!project) return;
+    findings = checkProject(project, { pythonRun: pythonRun && { ...pythonRun, stale: pythonEdits !== pythonRun.edits } });
+    const problems = findings.filter(isProblem).length;
+    for (const badge of [$("bit-count"), $("bit-count-bar")]) {
+        badge.hidden = !problems;
+        badge.textContent = problems;
+    }
+    $("bit-count").ariaLabel = `${problems} problema${problems === 1 ? "" : "s"}`;
+    if (!panel.hidden) renderPanel();
+}
+
+function openPanel(open = panel.hidden) {
+    if (!project) return speak(TIPS[0]);
+    panel.hidden = !open;
+    $("bit-open").ariaExpanded = String(open);
+    if (open) {
+        tip += 1;
+        bit.hush();
+        refreshChecks();
+        renderPanel();
+    }
+}
+
+const languageOfActive = () => ({ py: "python", css: "css" })[extensionOf(activePath ?? "")] ?? "html";
+
+function renderPanel() {
+    $("bit-answer").replaceChildren(...(lastAnswer ? renderAnswer(lastAnswer) : [h("p", { className: "muted", textContent: `Dica: ${TIPS[tip % TIPS.length]}` })]));
+    // What the answer already shows is not listed twice.
+    const answered = new Set(lastAnswer?.kind === "findings" ? lastAnswer.ids : []);
+    const others = findings.filter((finding) => !answered.has(finding.id));
+    $("bit-findings").replaceChildren(...(others.length
+        ? others.map(renderFinding)
+        : findings.length ? [] : [h("li", { className: "finding is-clear", textContent: "Não encontrei nenhum problema. Continue assim!" })]));
+    panel.querySelector(".bit-section").hidden = !others.length && findings.length > 0;
+}
+
+function renderFinding(finding) {
+    const where = finding.line ? `${finding.file} · linha ${finding.line}` : finding.file;
+    return h("li", { className: `finding is-${finding.kind}${finding.stale ? " is-stale" : ""}` },
+        h("button", { className: "finding-where", type: "button", textContent: where, title: "Abrir no código", onclick: () => goTo(finding.file, finding.line) }),
+        h("p", { textContent: finding.text }),
+        finding.fixes.length ? h("div", { className: "finding-fixes" }, finding.fixes.map((fix) => h("button", {
+            className: "button is-small", type: "button", textContent: fix.label, onclick: () => applyFix(fix)
+        }))) : null);
+}
+
+function renderAnswer(reply) {
+    const lessonLink = (lesson, prefix) => h("a", { className: "bit-lesson", href: `lesson.html?id=${lesson.id}`, target: "_blank", rel: "noopener", textContent: `${prefix}: ${lesson.title}` });
+    switch (reply.kind) {
+        case "term": {
+            const { entry } = reply;
+            return [
+                h("h4", {}, h("code", { textContent: entry.term }), ` ${entry.meaning}`),
+                ...entry.lines.map((line) => h("p", { textContent: line })),
+                entry.example ? h("pre", { textContent: entry.example }) : null,
+                lessonLink(entry.lesson, "Ver a lição")
+            ];
+        }
+        case "extra":
+            return [h("h4", {}, h("code", { textContent: reply.answer.title })), h("p", { textContent: reply.answer.text }), h("pre", { textContent: reply.answer.example })];
+        case "findings": {
+            const current = findings.filter((finding) => reply.ids.includes(finding.id));
+            if (!current.length) return [h("p", { textContent: "Parece que isso já foi resolvido. Olhe o Resultado de novo!" })];
+            return [h("p", { textContent: current.length === 1 ? "Acho que encontrei o motivo:" : "Acho que encontrei o motivo. Comece pelo primeiro:" }),
+                h("ul", { className: "bit-findings" }, current.map(renderFinding))];
+        }
+        case "nothing-found":
+            return [h("p", { textContent: "Não encontrei nada no seu projeto que explique isso." }), reply.lesson ? lessonLink(reply.lesson, "A lição mais próxima") : null];
+        default:
+            return [h("p", { textContent: "Ainda não sei responder isso. Tente perguntar \"O que é margin?\" ou \"Como faço uma lista?\"." })];
+    }
+}
+
+function askBit(question) {
+    refreshChecks();
+    const reply = answer(question, { findings, language: languageOfActive() });
+    // Findings are shown with fresh positions whenever the panel redraws, so keep their ids, not copies.
+    lastAnswer = reply.kind === "findings" ? { kind: "findings", ids: reply.findings.map((finding) => finding.id) } : reply;
+    renderPanel();
+}
+
+// Opens a file at a line, so the student sees what Bit is talking about.
+function goTo(file, line) {
+    if (!project || !has(project, file)) return;
+    if (activePath !== file) openFile(file);
+    if (line && project.entries[file].type === "file") {
+        const target = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
+        view.dispatch({ selection: { anchor: target.from, head: target.to }, scrollIntoView: true });
+        view.focus();
+    }
+    if (matchMedia("(max-width: 899px)").matches) {
+        showPane("code");
+        openPanel(false);
+    }
+}
+
+// Applies one fix the student chose, as a single edit they can undo.
+function applyFix(fix) {
+    const entry = project.entries[fix.path];
+    if (entry?.type !== "file" || entry.text.slice(fix.from, fix.to) !== fix.original) {
+        refreshChecks();
+        return toast("O código mudou desde que olhei. Veja de novo o que encontrei.", "info");
+    }
+    if (activePath !== fix.path) openFile(fix.path);
+    view.dispatch({
+        changes: { from: fix.from, to: fix.to, insert: fix.insert },
+        selection: { anchor: fix.from + fix.insert.length },
+        scrollIntoView: true,
+        userEvent: "input.fix"
+    });
+    renderPreview();
+    refreshChecks();
+    speak(`Pronto! Mudei em ${nameOf(fix.path)}. Se não gostar, toque em Desfazer.`);
+}
+
+bit.root.addEventListener("click", () => openPanel());
+$("bit-open").addEventListener("click", () => openPanel());
+$("bit-close").addEventListener("click", () => openPanel(false));
+$("bit-ask").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const question = $("bit-question").value.trim();
+    if (question) askBit(question);
 });
 
 // ---------- small helpers ----------
