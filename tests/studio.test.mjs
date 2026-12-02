@@ -275,3 +275,24 @@ test("a file moves into a folder from its menu", async () => {
     assert.deepEqual(errors, []);
     await context.close();
 });
+
+test("a folder renamed to \"delete\" is renamed, not deleted", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Nomes");
+    await page.locator("#tree .tree-row", { hasText: /^imagens/ }).locator(".tree-more").click();
+    await page.locator("#dialog input[type=text]").fill("delete");
+    await page.locator("#dialog-confirm").click();
+
+    await page.locator("#dialog").waitFor({ state: "hidden" });
+    assert.ok((await tree(page)).includes("delete"), "the folder has its new name");
+    await page.locator("#save-state", { hasText: "Salvo neste aparelho" }).waitFor();
+
+    await page.reload();
+    await page.locator("#workspace:not([hidden])").waitFor();
+    const names = await tree(page);
+    assert.ok(names.includes("delete") && names.includes("bit.webp"), "the folder and the image inside it are still there");
+    assert.ok(!names.includes("imagens"));
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});

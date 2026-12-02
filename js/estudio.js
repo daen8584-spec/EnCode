@@ -264,10 +264,12 @@ async function itemMenu(path) {
         title: nameOf(path),
         body: [entryName.element, folderField, removeButton],
         confirm: "Salvar",
-        read: () => action === "delete" ? "delete" : moveTo(project, path, folderPick.value, cleanName(entryName.input.value) || nameOf(path))
+        read: () => action === "delete"
+            ? { action: "delete" }
+            : { action: "move", path: moveTo(project, path, folderPick.value, cleanName(entryName.input.value) || nameOf(path)) }
     });
     if (!result) return;
-    if (result === "delete") {
+    if (result.action === "delete") {
         const what = isFolder(project, path) ? "A pasta e tudo dentro dela serão apagados." : "O arquivo será apagado.";
         if (!await ask({ title: `Excluir "${nameOf(path)}"?`, text: what, confirm: "Excluir", danger: true })) return;
         const inside = (key) => key === path || key.startsWith(`${path}/`);
@@ -278,7 +280,8 @@ async function itemMenu(path) {
         if (previewPage && inside(previewPage)) previewPage = pagesOf(project)[0] ?? null;
         if (inside(selectedFolder)) selectedFolder = folderOf(path);
     } else {
-        const moved = (key) => key === path ? result : key.startsWith(`${path}/`) ? result + key.slice(path.length) : key;
+        const target = result.path;
+        const moved = (key) => key === path ? target : key.startsWith(`${path}/`) ? target + key.slice(path.length) : key;
         openTabs = openTabs.map(moved);
         for (const [key, state] of [...states]) {
             states.delete(key);
@@ -288,8 +291,8 @@ async function itemMenu(path) {
         if (activePath) activePath = moved(activePath);
         if (previewPage) previewPage = moved(previewPage);
         selectedFolder = moved(selectedFolder);
-        for (let folder = folderOf(result); folder; folder = folderOf(folder)) collapsed.delete(folder);
-        if (folderOf(result) !== folderOf(path) && !isFolder(project, result)) {
+        for (let folder = folderOf(target); folder; folder = folderOf(folder)) collapsed.delete(folder);
+        if (folderOf(target) !== folderOf(path) && !isFolder(project, target)) {
             speak("Arquivo movido! Se alguma página usa esse arquivo, confira o caminho no link.");
         }
     }
