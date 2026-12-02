@@ -1,0 +1,661 @@
+// Estúdio Web: students build a small website with HTML and CSS files, see it as they type,
+// and download it. Projects are saved on this device, per student.
+import { requireUser } from "./auth.js";
+import { $, h, toast } from "./dom.js";
+import { createMascot } from "./mascot.js";
+import { IMAGES } from "./studio-images.js";
+import { previewDocument } from "./studio-preview.js";
+import {
+    MAX_PROJECT_BYTES, ProjectError, TEMPLATES, addFile, addFolder, addImage, childrenOf, cleanName,
+    extensionOf, folderOf, fromTemplate, has, isFolder, nameOf, pagesOf, remove, rename, resolve, setText, sizeOf
+} from "./studio-project.js";
+import { deleteProject, listProjects, loadProject, saveProject } from "./studio-store.js";
+import { zipProject } from "./studio-zip.js";
+import {
+    EditorState, EditorView, HighlightStyle, autocompletion, bracketMatching, closeBrackets, closeBracketsKeymap,
+    completionKeymap, css, defaultKeymap, drawSelection, highlightActiveLine, highlightActiveLineGutter,
+    highlightSelectionMatches, history as editHistory, historyKeymap, html, indentOnInput, indentWithTab, keymap,
+    lineNumbers, redo, syntaxHighlighting, tags, undo
+} from "../vendor/codemirror-6.44.2/codemirror.js";
+
+const user = await requireUser();
+const uid = user.uid;
+
+const ui = {
+    projects: $("projects"),
+    workspace: $("workspace"),
+    tree: $("tree"),
+    tabs: $("file-tabs"),
+    editor: $("editor"),
+    imageView: $("image-view"),
+    noFile: $("no-file"),
+    pageSelect: $("page-select"),
+    preview: $("preview"),
+    saveState: $("save-state")
+};
+
+const bit = createMascot({ className: "is-studio" });
+$("bit").append(bit.root);
+
+// Bit's bubble goes away after a while, so it never covers the preview for long.
+let quiet = 0;
+async function speak(text) {
+    clearTimeout(quiet);
+    await bit.say(text);
+    quiet = setTimeout(() => bit.hush(), 8000);
+}
+
+// ---------- dialogs ----------
+
+const dialog = $("dialog");
+
+// Shows the dialog and resolves to the confirmed value, or null when cancelled.
+// `read()` returns the value or throws a ProjectError, whose message is shown under the fields.
+function ask({ title, text = "", body = [], confirm = "OK", danger = false, read = () => true }) {
+    $("dialog-title").textContent = title;
+    $("dialog-text").textContent = text;
+    $("dialog-text").hidden = !text;
+    $("dialog-body").replaceChildren(...body);
+    $("dialog-error").textContent = "";
+    $("dialog-confirm").textContent = confirm;
+    $("dialog-confirm").className = danger ? "button is-danger" : "button";
+    dialog.showModal();
+    // Enter confirms, so a dialog that deletes something starts on Cancelar instead.
+    if (danger) dialog.querySelector('[value="cancel"]').focus();
+    else body.map((element) => element.matches?.("input") ? element : element.querySelector?.("input[type=text]")).find(Boolean)?.select();
+
+    return new Promise((resolve) => {
+        const onSubmit = (event) => {
+            if (event.submitter?.value !== "ok") return;
+            try {
+                const value = read();
+                if (value == null) return event.preventDefault();
+                finish(value);
+            } catch (error) {
+                event.preventDefault();
+                $("dialog-error").textContent = error instanceof ProjectError ? error.message : "Algo deu errado. Tente de novo.";
+                if (!(error instanceof ProjectError)) console.error(error);
+            }
+        };
+        const onClose = () => finish(null);
+        const finish = (value) => {
+            $("dialog-form").removeEventListener("submit", onSubmit);
+            dialog.removeEventListener("close", onClose);
+            if (dialog.open) dialog.close();
+            resolve(value);
+        };
+        $("dialog-form").addEventListener("submit", onSubmit);
+        dialog.addEventListener("close", onClose);
+    });
+}
+
+const textField = (label, value = "", placeholder = "") => {
+    const input = h("input", { type: "text", value, placeholder, autocomplete: "off", spellcheck: false, autocapitalize: "off" });
+    return { input, element: h("label", { className: "field" }, h("span", { textContent: label }), input) };
+};
+
+// ---------- projects list ----------
+
+let project = null;
+
+function showProjects() {
+    flushSave();
+    project = null;
+    history.replaceState(null, "", location.pathname);
+    ui.workspace.hidden = true;
+    ui.projects.hidden = false;
+    $("project-head").hidden = true;
+    $("project-actions").hidden = true;
+    document.body.dataset.screen = "projects";
+    renderProjectList();
+    speak("Oi! Aqui você cria sites de verdade. Escolha um site ou crie um novo.");
+}
+
+function renderProjectList() {
+    const items = listProjects(localStorage, uid);
+    $("project-empty").hidden = items.length > 0;
+    $("project-list").replaceChildren(...items.map((item) => h("li", { className: "project-card" },
+        h("button", { className: "project-open", type: "button", onclick: () => openProject(item.id) },
+            h("strong", { textContent: item.name }),
+            h("span", { className: "muted", textContent: `Editado em ${new Date(item.updated).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` })),
+        h("button", {
+            className: "tool", type: "button", title: "Excluir site", ariaLabel: `Excluir ${item.name}`,
+            onclick: () => confirmDeleteProject(item)
+        }, icon("M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3")))));
+}
+
+async function confirmDeleteProject(item) {
+    const ok = await ask({ title: `Excluir "${item.name}"?`, text: "O site e todos os arquivos dele serão apagados deste aparelho.", confirm: "Excluir", danger: true });
+    if (!ok) return;
+    deleteProject(localStorage, uid, item.id);
+    renderProjectList();
+}
+
+async function createProject() {
+    const name = textField("Nome do site", "", "Meu site");
+    const choices = Object.entries(TEMPLATES).map(([key, template], i) => h("label", { className: "choice" },
+        h("input", { type: "radio", name: "template", value: key, checked: key === "site" || (i === 0 && !TEMPLATES.site) }),
+        h("span", { textContent: template.label })));
+    const created = await ask({
+        title: "Novo site",
+        body: [name.element, h("fieldset", { className: "choices" }, h("legend", { textContent: "Começar com" }), ...choices)],
+        confirm: "Criar",
+        read: () => fromTemplate(name.input.value.trim() || "Meu site", choices.find((c) => c.querySelector("input").checked).querySelector("input").value)
+    });
+    if (!created) return;
+    try {
+        saveProject(localStorage, uid, created);
+    } catch (error) {
+        console.error(error);
+        return toast("Não há espaço neste aparelho para salvar um novo site.", "error");
+    }
+    openProject(created.id);
+}
+
+// ---------- workspace ----------
+
+const states = new Map();      // path -> EditorState, so each file keeps its own undo history
+let openTabs = [];
+let activePath = null;
+let selectedFolder = "";
+let previewPage = null;
+let previewHash = "";
+const collapsed = new Set();
+const uiKey = () => `encoder-studio:${uid}:open:${project.id}`;
+
+function openProject(id) {
+    const loaded = loadProject(localStorage, uid, id);
+    if (!loaded) {
+        toast("Não encontramos esse site neste aparelho.", "error");
+        return showProjects();
+    }
+    project = loaded;
+    states.clear();
+    collapsed.clear();
+    history.replaceState(null, "", `#${project.id}`);
+    ui.projects.hidden = true;
+    ui.workspace.hidden = false;
+    $("project-head").hidden = false;
+    $("project-actions").hidden = false;
+    $("project-name").textContent = project.name;
+    document.body.dataset.screen = "workspace";
+    setSaveState("saved");
+
+    let saved = {};
+    try {
+        saved = JSON.parse(sessionStorage.getItem(uiKey())) ?? {};
+    } catch {}
+    openTabs = (saved.tabs ?? []).filter((path) => has(project, path) && !isFolder(project, path));
+    const first = saved.active && has(project, saved.active) ? saved.active : has(project, "index.html") ? "index.html" : pagesOf(project)[0];
+    previewPage = pagesOf(project).includes(saved.page) ? saved.page : first && extensionOf(first) === "html" ? first : pagesOf(project)[0] ?? null;
+    activePath = null;
+    if (first) openFile(first);
+    else renderFiles();
+    renderPreview();
+    showPane(saved.pane ?? "code");
+    speak("Escreva no código e veja o resultado ao lado. Toque em mim se quiser uma dica!");
+}
+
+function rememberOpen() {
+    if (!project) return;
+    try {
+        sessionStorage.setItem(uiKey(), JSON.stringify({ tabs: openTabs, active: activePath, page: previewPage, pane: document.body.dataset.pane }));
+    } catch {}
+}
+
+function renderFiles() {
+    renderTree();
+    renderTabs();
+    renderPageSelect();
+}
+
+function renderTree() {
+    const rows = [];
+    const walk = (folder, depth) => {
+        for (const path of childrenOf(project, folder)) {
+            const folderRow = isFolder(project, path);
+            const open = folderRow && !collapsed.has(path);
+            rows.push(h("li", {
+                className: `tree-row${path === activePath ? " is-active" : ""}${folderRow && path === selectedFolder ? " is-selected" : ""}`,
+                role: "treeitem",
+                ariaExpanded: folderRow ? String(open) : null
+            },
+            h("button", {
+                className: "tree-item", type: "button", style: `--depth:${depth}`,
+                onclick: () => folderRow ? toggleFolder(path) : openFile(path)
+            }, fileIcon(path, folderRow, open), h("span", { textContent: nameOf(path) })),
+            h("button", { className: "tool tree-more", type: "button", title: "Renomear ou excluir", ariaLabel: `Opções de ${nameOf(path)}`, onclick: () => itemMenu(path) },
+                icon("M5 12h.01M12 12h.01M19 12h.01"))));
+            if (open) walk(path, depth + 1);
+        }
+    };
+    walk("", 0);
+    ui.tree.replaceChildren(...rows);
+}
+
+function toggleFolder(path) {
+    if (selectedFolder === path && !collapsed.has(path)) collapsed.add(path);
+    else collapsed.delete(path);
+    selectedFolder = path;
+    renderTree();
+}
+
+// New files go into the selected folder: the one last tapped, or the folder of the open file.
+const targetFolder = () => isFolder(project, selectedFolder) ? selectedFolder : "";
+
+async function itemMenu(path) {
+    const entryName = textField("Novo nome", nameOf(path));
+    let action = "rename";
+    const removeButton = h("button", {
+        className: "button is-danger is-small dialog-remove", type: "button", textContent: "Excluir",
+        onclick: () => {
+            action = "delete";
+            $("dialog-form").requestSubmit($("dialog-confirm"));
+        }
+    });
+    const result = await ask({
+        title: nameOf(path),
+        body: [entryName.element, removeButton],
+        confirm: "Renomear",
+        read: () => action === "delete" ? "delete" : rename(project, path, cleanName(entryName.input.value) || nameOf(path))
+    });
+    if (!result) return;
+    if (result === "delete") {
+        const what = isFolder(project, path) ? "A pasta e tudo dentro dela serão apagados." : "O arquivo será apagado.";
+        if (!await ask({ title: `Excluir "${nameOf(path)}"?`, text: what, confirm: "Excluir", danger: true })) return;
+        const inside = (key) => key === path || key.startsWith(`${path}/`);
+        remove(project, path);
+        openTabs = openTabs.filter((tab) => !inside(tab));
+        for (const key of [...states.keys()]) if (inside(key)) states.delete(key);
+        if (activePath && inside(activePath)) activePath = null;
+        if (previewPage && inside(previewPage)) previewPage = pagesOf(project)[0] ?? null;
+        if (inside(selectedFolder)) selectedFolder = folderOf(path);
+    } else {
+        const moved = (key) => key === path ? result : key.startsWith(`${path}/`) ? result + key.slice(path.length) : key;
+        openTabs = openTabs.map(moved);
+        for (const [key, state] of [...states]) {
+            states.delete(key);
+            // The editor's language comes from the extension, so a file renamed from .html to .css starts over.
+            if (extensionOf(moved(key)) === extensionOf(key)) states.set(moved(key), state);
+        }
+        if (activePath) activePath = moved(activePath);
+        if (previewPage) previewPage = moved(previewPage);
+        selectedFolder = moved(selectedFolder);
+    }
+    changed();
+    if (!activePath && openTabs.length) openFile(openTabs.at(-1));
+    else showActive();
+}
+
+async function newFile() {
+    const folder = targetFolder();
+    const field = textField(`Nome do arquivo${folder ? ` em ${folder}/` : ""}`, "", "pagina.html");
+    const path = await ask({
+        title: "Novo arquivo",
+        text: "Termine o nome com .html para uma página ou .css para estilos.",
+        body: [field.element],
+        confirm: "Criar",
+        read: () => addFile(project, folder, cleanName(field.input.value), starterFor(cleanName(field.input.value)))
+    });
+    if (!path) return;
+    changed();
+    openFile(path);
+}
+
+const starterFor = (name) => extensionOf(name) === "html"
+    ? `<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n    <meta charset="utf-8">\n    <title>${name.replace(/\.html$/, "")}</title>\n</head>\n<body>\n    \n</body>\n</html>\n`
+    : "";
+
+async function newFolder() {
+    const folder = targetFolder();
+    const field = textField(`Nome da pasta${folder ? ` em ${folder}/` : ""}`, "", "imagens");
+    const path = await ask({
+        title: "Nova pasta",
+        body: [field.element],
+        confirm: "Criar",
+        read: () => addFolder(project, folder, cleanName(field.input.value))
+    });
+    if (!path) return;
+    selectedFolder = path;
+    collapsed.delete(path);
+    changed();
+}
+
+async function newImage() {
+    const folder = targetFolder();
+    let picked = IMAGES[0];
+    const grid = h("div", { className: "image-grid", role: "radiogroup", ariaLabel: "Imagens" }, IMAGES.map((image, i) => h("label", { className: "image-choice" },
+        h("input", { type: "radio", name: "image", checked: i === 0, onchange: () => { picked = image; field.input.value = image.name; } }),
+        h("img", { src: image.asset, alt: "" }),
+        h("span", { textContent: image.label }))));
+    const field = textField(`Nome${folder ? ` em ${folder}/` : ""}`, picked.name);
+    const path = await ask({
+        title: "Adicionar imagem",
+        body: [grid, field.element],
+        confirm: "Adicionar",
+        read: () => addImage(project, folder, cleanName(field.input.value) || picked.name, picked.asset)
+    });
+    if (!path) return;
+    changed();
+    openFile(path);
+    speak(`Para mostrar a imagem numa página, use <img src="${path}" alt="...">. Se a página estiver em outra pasta, comece com ../`);
+}
+
+// ---------- editor ----------
+
+const editorTheme = EditorView.theme({
+    "&": { height: "100%", fontSize: "15px", backgroundColor: "var(--code-bg)", color: "var(--code-text)" },
+    ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.6" },
+    ".cm-content": { caretColor: "#ffd166", padding: "10px 0" },
+    ".cm-cursor": { borderLeftColor: "#ffd166", borderLeftWidth: "2px" },
+    ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--code-muted)", border: "none" },
+    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "rgb(255 255 255 / 5%)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "rgb(96 140 255 / 35%) !important" },
+    ".cm-matchingBracket": { backgroundColor: "rgb(255 209 102 / 25%)", outline: "none" },
+    ".cm-tooltip": { border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden" },
+    ".cm-tooltip-autocomplete > ul > li": { fontFamily: "var(--mono)", padding: "4px 10px" }
+}, { dark: true });
+
+const highlight = HighlightStyle.define([
+    { tag: [tags.tagName, tags.angleBracket], color: "#ff8fa3" },
+    { tag: tags.attributeName, color: "#ffd166" },
+    { tag: [tags.attributeValue, tags.string], color: "#9be38a" },
+    { tag: tags.comment, color: "#8a97b8", fontStyle: "italic" },
+    { tag: [tags.propertyName], color: "#7cc7ff" },
+    { tag: [tags.number, tags.unit, tags.color, tags.atom, tags.keyword], color: "#ffb86b" },
+    { tag: [tags.className, tags.labelName], color: "#c8a6ff" },
+    { tag: tags.definitionKeyword, color: "#ff8fa3" }
+]);
+
+const baseExtensions = [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightActiveLine(),
+    editHistory(),
+    drawSelection(),
+    indentOnInput(),
+    bracketMatching(),
+    closeBrackets(),
+    autocompletion(),
+    highlightSelectionMatches(),
+    syntaxHighlighting(highlight),
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "Código" }),
+    keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
+    editorTheme,
+    EditorView.updateListener.of((update) => {
+        if (!update.docChanged || !activePath) return;
+        setText(project, activePath, update.state.doc.toString());
+        changed({ tree: false });
+    })
+];
+
+const view = new EditorView({ parent: ui.editor });
+
+function stateFor(path) {
+    if (!states.has(path)) {
+        states.set(path, EditorState.create({
+            doc: project.entries[path].text,
+            extensions: [...baseExtensions, extensionOf(path) === "css" ? css() : html()]
+        }));
+    }
+    return states.get(path);
+}
+
+function openFile(path) {
+    if (activePath && states.has(activePath) && project.entries[activePath]?.type === "file") states.set(activePath, view.state);
+    activePath = path;
+    selectedFolder = folderOf(path);
+    for (let folder = folderOf(path); folder; folder = folderOf(folder)) collapsed.delete(folder);
+    if (!openTabs.includes(path)) openTabs.push(path);
+    if (extensionOf(path) === "html") {
+        previewPage = path;
+        previewHash = "";
+        renderPreview();
+    }
+    showActive();
+    if (matchMedia("(max-width: 899px)").matches && document.body.dataset.pane === "files") showPane("code");
+}
+
+function showActive() {
+    const entry = activePath && project.entries[activePath];
+    ui.editor.hidden = entry?.type !== "file";
+    ui.imageView.hidden = entry?.type !== "image";
+    ui.noFile.hidden = Boolean(entry);
+    $("symbols").hidden = entry?.type !== "file";
+    if (entry?.type === "file") {
+        view.setState(stateFor(activePath));
+        renderSymbols(extensionOf(activePath));
+    } else if (entry?.type === "image") {
+        $("image-view-img").src = entry.asset;
+        $("image-view-caption").textContent = activePath;
+    }
+    renderFiles();
+    rememberOpen();
+}
+
+function closeTab(path) {
+    if (path === activePath && states.has(path)) states.set(path, view.state);
+    const index = openTabs.indexOf(path);
+    openTabs.splice(index, 1);
+    if (path === activePath) {
+        activePath = openTabs[Math.min(index, openTabs.length - 1)] ?? null;
+        if (activePath) return openFile(activePath);
+    }
+    showActive();
+}
+
+function renderTabs() {
+    ui.tabs.replaceChildren(...openTabs.map((path) => h("div", { className: `file-tab${path === activePath ? " is-active" : ""}`, role: "presentation" },
+        h("button", { type: "button", role: "tab", ariaSelected: String(path === activePath), title: path, onclick: () => openFile(path) },
+            fileIcon(path, false), h("span", { textContent: nameOf(path) })),
+        h("button", { className: "tab-close", type: "button", ariaLabel: `Fechar ${nameOf(path)}`, onclick: () => closeTab(path) }, icon("M6 6l12 12M18 6L6 18")))));
+}
+
+// A row of the symbols HTML and CSS need most, for tablet keyboards that hide them.
+const SYMBOLS = {
+    html: ["<", ">", "/", "=", "\"", "!", "-"],
+    css: ["{", "}", ":", ";", "#", ".", "-", "%"]
+};
+
+function renderSymbols(language) {
+    const keepKeyboard = (event) => event.preventDefault(); // tapping here must not close the tablet keyboard
+    const command = (symbol, title, run) => h("button", {
+        className: "is-command", type: "button", title, ariaLabel: title, onpointerdown: keepKeyboard,
+        onclick: () => { run(view); view.focus(); }
+    }, symbol);
+    $("symbols").replaceChildren(
+        command(icon("M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"), "Desfazer", undo),
+        command(icon("M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"), "Refazer", redo),
+        ...SYMBOLS[language].map((symbol) => h("button", {
+            type: "button", textContent: symbol, onpointerdown: keepKeyboard,
+            onclick: () => {
+                view.dispatch(view.state.replaceSelection(symbol), { scrollIntoView: true, userEvent: "input.type" });
+                view.focus();
+            }
+        })));
+}
+
+// ---------- preview ----------
+
+function renderPageSelect() {
+    const pages = pagesOf(project);
+    ui.pageSelect.replaceChildren(...pages.map((path) => h("option", { value: path, textContent: path, selected: path === previewPage })));
+    ui.pageSelect.disabled = !pages.length;
+}
+
+let previewTimer = 0;
+function renderPreview() {
+    clearTimeout(previewTimer);
+    if (!previewPage || !has(project, previewPage)) previewPage = pagesOf(project)[0] ?? null;
+    ui.preview.srcdoc = previewPage
+        ? previewDocument(project, previewPage, { origin: location.origin, hash: previewHash })
+        : "<p style='font-family:sans-serif;color:#5f6a85;padding:16px'>Crie um arquivo .html para ver o resultado.</p>";
+}
+
+addEventListener("message", (event) => {
+    if (event.source !== ui.preview.contentWindow || !project) return;
+    const { studio, path, hash, href } = event.data ?? {};
+    if (studio === "open" && has(project, path)) {
+        previewPage = path;
+        previewHash = hash || "";
+        renderPreview();
+        renderPageSelect();
+        rememberOpen();
+    } else if (studio === "blocked") {
+        const target = resolve(previewPage, String(href ?? ""));
+        toast(target ? `Não existe "${target.path}" neste projeto.` : "Links para outros sites funcionam no site baixado.", target ? "error" : "info");
+    }
+});
+
+// ---------- saving ----------
+
+let saveTimer = 0;
+let warnedSize = false;
+
+function setSaveState(state) {
+    ui.saveState.dataset.state = state;
+    ui.saveState.textContent = { saved: "Salvo neste aparelho", saving: "Salvando...", error: "Não foi possível salvar" }[state];
+}
+
+function flushSave() {
+    if (!saveTimer || !project) return;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    try {
+        saveProject(localStorage, uid, project);
+        setSaveState("saved");
+    } catch (error) {
+        console.error(error);
+        setSaveState("error");
+        toast("Não foi possível salvar neste aparelho. Baixe seu site para não perder nada.", "error");
+    }
+}
+
+// Something in the project changed: save soon and refresh what shows it.
+function changed({ tree = true } = {}) {
+    setSaveState("saving");
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 400);
+    if (tree) renderFiles();
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, 300);
+    const big = sizeOf(project) > MAX_PROJECT_BYTES;
+    if (big && !warnedSize) toast("Seu site está ficando grande demais. Divida em arquivos menores ou apague o que não usa.", "error");
+    warnedSize = big;
+}
+
+addEventListener("pagehide", flushSave);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
+
+// ---------- download ----------
+
+async function download() {
+    flushSave();
+    const button = $("download");
+    button.ariaBusy = "true";
+    try {
+        const folder = cleanName(project.name) || "meu-site";
+        const bytes = await zipProject(project, folder, async (asset) => {
+            const response = await fetch(asset);
+            if (!response.ok) throw new Error(`Could not load ${asset}`);
+            return new Uint8Array(await response.arrayBuffer());
+        });
+        const link = h("a", { href: URL.createObjectURL(new Blob([bytes], { type: "application/zip" })), download: `${folder}.zip` });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+        speak("Pronto! Abra o arquivo .zip, entre na pasta e abra o index.html no navegador.");
+    } catch (error) {
+        console.error(error);
+        toast("Não foi possível baixar agora. Tente de novo.", "error");
+    } finally {
+        button.ariaBusy = null;
+    }
+}
+
+// ---------- layout on small screens ----------
+
+function showPane(pane) {
+    document.body.dataset.pane = pane;
+    for (const tab of document.querySelectorAll(".pane-tabs [data-pane]")) tab.ariaSelected = String(tab.dataset.pane === pane);
+    rememberOpen();
+}
+
+// ---------- Bit ----------
+
+const TIPS = [
+    "Toque em um arquivo à esquerda para abrir. O resultado aparece em Resultado.",
+    "Para ligar o CSS a uma página, coloque <link rel=\"stylesheet\" href=\"css/style.css\"> dentro do <head>.",
+    "Numa página dentro de uma pasta, use ../ para voltar uma pasta. Por exemplo: ../css/style.css",
+    "Links entre páginas funcionam no Resultado. Experimente clicar em um!",
+    "Tudo fica salvo neste aparelho. Toque em Baixar para levar o site para qualquer computador."
+];
+let tip = 0;
+bit.root.addEventListener("click", () => {
+    speak(TIPS[tip++ % TIPS.length]);
+    bit.mood("happy");
+    setTimeout(() => bit.rest(), 900);
+});
+
+// ---------- small helpers ----------
+
+function icon(d) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+    return svg;
+}
+
+function fileIcon(path, folder, open = false) {
+    const kind = folder ? "folder" : extensionOf(path) === "html" ? "html" : extensionOf(path) === "css" ? "css" : "image";
+    const shapes = {
+        folder: open ? "M3 7h6l2 2h10l-2 10H3z" : "M3 6h6l2 2h10v11H3z",
+        html: "M8 8l-4 4 4 4M16 8l4 4-4 4",
+        css: "M8 4c-2 0-2 2-2 4s-2 4-2 4 2 2 2 4 0 4 2 4M16 4c2 0 2 2 2 4s2 4 2 4-2 2-2 4 0 4-2 4",
+        image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"
+    };
+    const svg = icon(shapes[kind]);
+    svg.classList.add("file-icon", `is-${kind}`);
+    return svg;
+}
+
+// ---------- start ----------
+
+$("new-project").addEventListener("click", createProject);
+$("to-projects").addEventListener("click", showProjects);
+// With a site open, the back arrow returns to the list of sites; from there it goes to the dashboard.
+$("back").addEventListener("click", (event) => {
+    if (!project) return;
+    event.preventDefault();
+    showProjects();
+});
+$("download").addEventListener("click", download);
+$("add-file").addEventListener("click", newFile);
+$("add-folder").addEventListener("click", newFolder);
+$("add-image").addEventListener("click", newImage);
+$("reload").addEventListener("click", () => { previewHash = ""; renderPreview(); });
+ui.pageSelect.addEventListener("change", () => {
+    previewPage = ui.pageSelect.value;
+    previewHash = "";
+    renderPreview();
+    rememberOpen();
+});
+for (const tab of document.querySelectorAll(".pane-tabs [data-pane]")) tab.addEventListener("click", () => showPane(tab.dataset.pane));
+$("project-name").addEventListener("click", async () => {
+    const field = textField("Nome do site", project.name);
+    const name = await ask({ title: "Renomear site", body: [field.element], confirm: "Salvar", read: () => field.input.value.trim().slice(0, 40) || null });
+    if (!name) return;
+    project.name = name;
+    $("project-name").textContent = name;
+    changed({ tree: false });
+});
+
+document.body.classList.remove("is-loading");
+const fromHash = location.hash.slice(1);
+if (fromHash && loadProject(localStorage, uid, fromHash)) openProject(fromHash);
+else showProjects();

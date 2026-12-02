@@ -27,6 +27,7 @@ jobs:
       - run: npm run test:units
       - run: npx playwright install --with-deps chromium
       - run: npm run test:content
+      - run: npm run test:studio
 
   rules:
     runs-on: ubuntu-latest

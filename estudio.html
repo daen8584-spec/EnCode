@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <meta name="theme-color" content="#f3f6fc">
+    <title>Estúdio Web | EnCoder</title>
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Lexend:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/mascot.css">
+    <link rel="stylesheet" href="css/clean.css">
+    <link rel="stylesheet" href="css/estudio.css">
+    <script type="module" src="js/estudio.js"></script>
+</head>
+<body class="studio is-loading">
+    <header class="studio-bar">
+        <a class="icon-button" id="back" href="dashboard.html" aria-label="Voltar ao painel" title="Voltar ao painel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </a>
+        <span class="studio-brand">Estúdio Web</span>
+        <div class="studio-project" id="project-head" hidden>
+            <button class="studio-name" id="project-name" type="button" title="Renomear projeto"></button>
+            <span class="save-state" id="save-state" role="status"></span>
+        </div>
+        <div class="studio-actions" id="project-actions" hidden>
+            <button class="button is-ghost is-small" id="to-projects" type="button">Meus sites</button>
+            <button class="button is-small" id="download" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>Baixar
+            </button>
+        </div>
+    </header>
+
+    <main class="studio-main">
+        <section class="projects" id="projects" hidden>
+            <div class="projects-head">
+                <div>
+                    <h1>Meus sites</h1>
+                    <p class="muted">Crie páginas com HTML e CSS e baixe o site pronto.</p>
+                </div>
+                <button class="button" id="new-project" type="button">Novo site</button>
+            </div>
+            <ul class="project-list" id="project-list"></ul>
+            <p class="muted project-empty" id="project-empty" hidden>Você ainda não tem sites. Que tal criar o primeiro?</p>
+        </section>
+
+        <section class="workspace" id="workspace" hidden>
+            <div class="pane-tabs" role="tablist" aria-label="Partes do estúdio">
+                <button role="tab" type="button" data-pane="files" aria-selected="false">Arquivos</button>
+                <button role="tab" type="button" data-pane="code" aria-selected="true">Código</button>
+                <button role="tab" type="button" data-pane="result" aria-selected="false">Resultado</button>
+            </div>
+
+            <aside class="pane pane-files" id="pane-files" aria-label="Arquivos">
+                <div class="pane-head">
+                    <span>Arquivos</span>
+                    <div class="pane-tools">
+                        <button class="tool" id="add-file" type="button" title="Novo arquivo" aria-label="Novo arquivo">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg>
+                        </button>
+                        <button class="tool" id="add-folder" type="button" title="Nova pasta" aria-label="Nova pasta">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3zM12 11v6M9 14h6"/></svg>
+                        </button>
+                        <button class="tool" id="add-image" type="button" title="Adicionar imagem" aria-label="Adicionar imagem">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/><circle cx="15" cy="9" r="1.5"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <ul class="tree" id="tree" role="tree" aria-label="Arquivos do projeto"></ul>
+            </aside>
+
+            <section class="pane pane-code" id="pane-code" aria-label="Código">
+                <div class="file-tabs" id="file-tabs" role="tablist" aria-label="Arquivos abertos"></div>
+                <div class="editor-host" id="editor"></div>
+                <figure class="image-view" id="image-view" hidden>
+                    <img id="image-view-img" alt="">
+                    <figcaption id="image-view-caption"></figcaption>
+                </figure>
+                <p class="no-file muted" id="no-file" hidden>Escolha um arquivo para editar.</p>
+                <div class="symbols" id="symbols" aria-label="Símbolos"></div>
+            </section>
+
+            <section class="pane pane-result" id="pane-result" aria-label="Resultado">
+                <div class="pane-head">
+                    <label class="page-pick">Página
+                        <select id="page-select"></select>
+                    </label>
+                    <button class="tool" id="reload" type="button" title="Recarregar" aria-label="Recarregar">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
+                    </button>
+                </div>
+                <iframe class="preview" id="preview" sandbox="allow-scripts" title="Resultado do site"></iframe>
+            </section>
+        </section>
+    </main>
+
+    <div class="studio-bit bubble-left" id="bit"></div>
+
+    <dialog class="studio-dialog" id="dialog">
+        <form method="dialog" id="dialog-form">
+            <h2 id="dialog-title"></h2>
+            <p class="muted" id="dialog-text"></p>
+            <div class="dialog-body" id="dialog-body"></div>
+            <p class="dialog-error" id="dialog-error" role="alert"></p>
+            <div class="dialog-actions">
+                <!-- The confirm button comes first so Enter confirms; CSS shows it on the right. -->
+                <button class="button" id="dialog-confirm" value="ok">OK</button>
+                <button class="button is-ghost" value="cancel" formnovalidate>Cancelar</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

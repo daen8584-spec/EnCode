@@ -28,7 +28,7 @@ sign-in is refused.
 
 | Path | What it holds |
 | --- | --- |
-| `*.html` | One page each: home (`index.html`), login, sign-up, dashboard, lesson map (`lessons.html`), the lesson player (`lesson.html`) and the style guide (`estilo.html`) |
+| `*.html` | One page each: home (`index.html`), login, sign-up, dashboard, lesson map (`lessons.html`), the lesson player (`lesson.html`), Estúdio Web (`estudio.html`) and the style guide (`estilo.html`) |
 | `css/base.css`, `css/app.css`, `css/lesson.css`, `css/map.css` | Layout and components for each kind of page |
 | `css/vale.css`, `css/clean.css` | The look: the valley scenery, and the clean light interface on top (loaded last) |
 | `js/vale.js`, `js/vale-engine.js`, `js/vale-art.js` | The pixel scenery: skies with live stars and aurora, the valley behind each unit on the map, the snowball stage in a lesson and the small living scenes (snow, smoke, fire, creatures). `vale-art.js` holds the sprites, `vale-engine.js` the particle systems, creatures and scenes, and `vale.js` puts them on the pages. It only reads the page, so no other script depends on it |
@@ -37,9 +37,11 @@ sign-in is refused.
 | `js/grading.js` | How answers are checked: Python by its output, HTML by its parsed tree, CSS by resolved values |
 | `js/progress.js` | Loading and saving a student's progress |
 | `js/progress-core.js` | How a finished lesson changes progress, and the transactions that save it. No Firebase imports, so the tests run it too |
+| `js/estudio.js`, `js/studio-*.js`, `css/estudio.css` | Estúdio Web, where students build a website from HTML and CSS files. `studio-project.js` (files and folders), `studio-store.js` (saving on the device) and `studio-zip.js` (the download) have no DOM, so Node tests them |
 | `js/game.js`, `js/xp.js` | Ranks, daily missions, the chest, and how much XP each lesson pays |
 | `firestore.rules` | Who may read and write what. Each student can only touch their own `users/{uid}` |
-| `vendor/` | Third-party code served from this site (Skulpt), in folders named after their version |
+| `vendor/` | Third-party code served from this site (Skulpt, CodeMirror), in folders named after their version |
+| `tools/codemirror/` | How the CodeMirror bundle in `vendor/` is built |
 | `tests/` | Content and security-rule tests, with their own `package.json` |
 
 ## Design
@@ -69,10 +71,11 @@ npm ci
 npx playwright install chromium   # once
 npm run test:units                # lesson logic, in Node
 npm run test:content              # lesson content, in a headless browser
+npm run test:studio               # Estúdio Web, in a headless browser (desktop and tablet)
 npm run test:rules                # Firestore rules, on the emulator (needs Java 21)
 ```
 
-All three run on every push and pull request (`.github/workflows/test.yml`).
+All of them run on every push and pull request (`.github/workflows/test.yml`).
 
 ## Deploying
 
@@ -80,6 +83,29 @@ All three run on every push and pull request (`.github/workflows/test.yml`).
 - **Firestore rules:** `.github/workflows/deploy.yml` tests and publishes them when they change.
   It needs the repository secret `FIREBASE_SERVICE_ACCOUNT`, a JSON key for a service account on
   `encoding-c67fb` with the *Firebase Rules Admin* and *Service Usage Consumer* roles.
+
+## Estúdio Web
+
+Students build a small website: folders, `.html` and `.css` files, and images from a bundled set
+(`js/studio-images.js`), so nothing is uploaded. Each project is saved in `localStorage` under the
+signed-in student (`encoder-studio:{uid}:project:{id}`), so students sharing a tablet each see their
+own. The preview is a sandboxed `iframe`: project stylesheets are put inline, images point at their
+bundled files and links between pages switch the page shown. Paths resolve as on a real server, so a
+page in `paginas/` uses `../css/style.css` both in the preview and in the downloaded site. Only the
+preview's own small script may run there; students' scripts are blocked by its Content-Security-Policy.
+**Baixar** downloads the project as a ZIP.
+
+The editor is CodeMirror 6, bundled into one file that only `estudio.html` loads. To rebuild it
+after changing a version in `tools/codemirror/package.json`:
+
+```sh
+cd tools/codemirror
+npm ci
+npm run build    # writes vendor/codemirror-<version>/ with the bundle and its licenses
+```
+
+Then update the import path in `js/estudio.js` and `tests/studio.test.mjs` if the version changed.
+The bundle leaves out the JavaScript grammar (`no-javascript.js`): Estúdio is HTML and CSS only.
 
 ## How progress is saved
 
