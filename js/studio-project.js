@@ -1,10 +1,11 @@
-// An Estúdio Web project: a small website made of folders, HTML and CSS files and images.
+// An Estúdio Web project: a small website or Python program made of folders, HTML, CSS and Python
+// files, and images.
 // No DOM here, so the tests run it in Node.
 //
 // project = { id, name, created, updated, entries }
 // entries maps a path ("index.html", "css/style.css") to one of
 //   { type: "folder" }
-//   { type: "file", text }                 .html and .css files
+//   { type: "file", text }                 .html, .css and .py files
 //   { type: "image", asset }               an image from the bundled set, by its site path
 // Folders are listed on their own, so an empty folder is kept.
 
@@ -13,7 +14,7 @@ export const MAX_ENTRIES = 120;
 
 export class ProjectError extends Error {}
 
-const EXTENSIONS = { html: "file", css: "file", png: "image", webp: "image" };
+const EXTENSIONS = { html: "file", css: "file", py: "file", png: "image", webp: "image" };
 const PART = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 
 export const extensionOf = (path) => path.match(/\.([a-z0-9]+)$/)?.[1] ?? "";
@@ -35,7 +36,7 @@ export function cleanName(typed) {
 function checkName(name, kind) {
     if (!PART.test(name)) throw new ProjectError("Use só letras sem acento, números, - e _ no nome.");
     if (kind === "folder" && name.includes(".")) throw new ProjectError("Nomes de pasta não levam ponto.");
-    if (kind === "file" && EXTENSIONS[extensionOf(name)] !== "file") throw new ProjectError("O arquivo precisa terminar em .html ou .css.");
+    if (kind === "file" && EXTENSIONS[extensionOf(name)] !== "file") throw new ProjectError("O arquivo precisa terminar em .html, .css ou .py.");
 }
 
 export function newProject(name, { id = crypto.randomUUID(), now = Date.now() } = {}) {
@@ -144,6 +145,11 @@ export function childrenOf(project, folder = "") {
 }
 
 export const pagesOf = (project) => Object.keys(project.entries).filter((path) => extensionOf(path) === "html").sort();
+
+// Every Python file's source by path, for running one of them with its imports.
+export const pythonFilesOf = (project) => Object.fromEntries(Object.entries(project.entries)
+    .filter(([path, entry]) => entry.type === "file" && extensionOf(path) === "py")
+    .map(([path, entry]) => [path, entry.text]));
 
 export function sizeOf(project) {
     return new TextEncoder().encode(JSON.stringify(project.entries)).length;
@@ -261,6 +267,19 @@ nav a {
     <p>Escreva aqui sobre você.</p>
 </body>
 </html>
+`);
+        }
+    },
+    python: {
+        label: "Projeto Python",
+        build(project) {
+            addFile(project, "", "jogo.py", `def saudacao(nome):
+    return "Olá, " + nome + "! Bem-vindo ao jogo."
+`);
+            addFile(project, "", "main.py", `import jogo
+
+nome = input("Qual é o seu nome? ")
+print(jogo.saudacao(nome))
 `);
         }
     }

@@ -288,6 +288,7 @@ body.studio {
 .file-icon.is-html { stroke: #e2603d; }
 .file-icon.is-css { stroke: var(--primary); }
 .file-icon.is-image { stroke: var(--success); }
+.file-icon.is-python { stroke: #c9a227; }
 
 /* code */
 
@@ -420,6 +421,35 @@ body.studio {
     width: 100%;
     border: 0;
     background: #fff;
+}
+
+.console-head { justify-content: flex-start; text-transform: none; letter-spacing: 0; }
+.console-head #run span { font-family: var(--mono); text-transform: none; }
+
+.studio-console {
+    flex: 1;
+    margin: 0;
+    padding: 14px 16px;
+    overflow: auto;
+    background: var(--code-bg);
+    color: var(--code-text);
+    font: 500 15px/1.6 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.studio-console .is-hint { color: var(--code-muted); }
+.studio-console .is-error { color: #ff8fa3; }
+
+.studio-console .console-input {
+    min-width: 12ch;
+    padding: 0 4px;
+    border: 0;
+    border-bottom: 2px solid #ffd166;
+    background: transparent;
+    color: #ffd166;
+    font: inherit;
+    outline: none;
 }
 
 /* ---------- Bit ---------- */

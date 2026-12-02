@@ -7,4 +7,5 @@ export { bracketMatching, indentOnInput, syntaxHighlighting, HighlightStyle, fol
 export { highlightSelectionMatches } from "@codemirror/search";
 export { html } from "@codemirror/lang-html";
 export { css } from "@codemirror/lang-css";
+export { python } from "@codemirror/lang-python";
 export { tags } from "@lezer/highlight";

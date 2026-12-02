@@ -88,7 +88,7 @@
             </section>
 
             <section class="pane pane-result" id="pane-result" aria-label="Resultado">
-                <div class="pane-head">
+                <div class="pane-head" id="page-head">
                     <label class="page-pick">Página
                         <select id="page-select"></select>
                     </label>
@@ -97,6 +97,15 @@
                     </button>
                 </div>
                 <iframe class="preview" id="preview" sandbox="allow-scripts" title="Resultado do site"></iframe>
+
+                <div class="pane-head console-head" id="console-head" hidden>
+                    <button class="button is-success is-small" id="run" type="button">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span id="run-label">Executar</span>
+                    </button>
+                    <button class="button is-danger is-small" id="stop" type="button" hidden>Parar</button>
+                    <button class="button is-ghost is-small" id="clear-console" type="button">Limpar</button>
+                </div>
+                <pre class="studio-console" id="console" aria-live="polite" hidden></pre>
             </section>
         </section>
     </main>

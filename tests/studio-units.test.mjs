@@ -6,8 +6,8 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-    ProjectError, addFile, addFolder, addImage, childrenOf, cleanName, foldersFor, fromTemplate, moveTo, newProject, pagesOf, remove,
-    rename, resolve
+    ProjectError, addFile, addFolder, addImage, childrenOf, cleanName, foldersFor, fromTemplate, moveTo, newProject, pagesOf,
+    pythonFilesOf, remove, rename, resolve
 } from "../js/studio-project.js";
 import { deleteProject, listProjects, loadProject, saveProject } from "../js/studio-store.js";
 import { zipProject } from "../js/studio-zip.js";
@@ -36,6 +36,16 @@ test("names are cleaned and checked", () => {
     assert.throws(() => addFolder(project, "", "pasta.css"), ProjectError);
     addFile(project, "", "index.html");
     assert.throws(() => addFile(project, "", "index.html"), ProjectError, "no duplicates");
+});
+
+test("a Python project has main.py importing jogo.py, and only .py files run", () => {
+    const project = fromTemplate("Jogo", "python");
+    assert.deepEqual(Object.keys(pythonFilesOf(project)).sort(), ["jogo.py", "main.py"]);
+    assert.match(project.entries["main.py"].text, /^import jogo$/m);
+    assert.deepEqual(pagesOf(project), []);
+    addFile(project, "", "notas.html", "<p>oi</p>");
+    assert.deepEqual(Object.keys(pythonFilesOf(project)).sort(), ["jogo.py", "main.py"]);
+    assert.throws(() => addFile(project, "", "script.js"), ProjectError);
 });
 
 test("folders keep their contents through renames and removal, and empty folders are kept", () => {

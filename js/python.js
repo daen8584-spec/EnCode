@@ -58,17 +58,32 @@ export function loadPython() {
     return loading;
 }
 
+export class StoppedError extends Error {}
+
 // `input` may return the typed text or a promise of it.
-export async function runPython(code, { input = () => "", onOutput } = {}) {
+// Estúdio Web runs a project: `files` maps each .py path to its source, `entry` is the file to run,
+// and `import` finds the project's files beside it. `normalize: false` runs the source exactly as
+// written, the same text the downloaded project holds. `signal` stops a run that waits for input.
+// `onOutput` receives everything printed so far, not only the newest part.
+export async function runPython(code, { input = () => "", onOutput, files, entry, normalize = true, signal } = {}) {
     await loadPython();
     const { Sk } = window;
     let output = "";
+    const prepare = (source) => normalize ? normalizeCode(source) : source;
+    const folder = entry?.includes("/") ? entry.slice(0, entry.lastIndexOf("/") + 1) : "";
 
     // Time spent waiting for the student to type does not count against the time limit.
     const ask = async (prompt) => {
+        if (signal?.aborted) throw new StoppedError();
         const started = Date.now();
         try {
-            return await input(prompt);
+            const typed = input(prompt);
+            if (!signal) return await typed;
+            return await new Promise((resolve, reject) => {
+                const stop = () => reject(new StoppedError());
+                signal.addEventListener("abort", stop, { once: true });
+                Promise.resolve(typed).then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+            });
         } finally {
             if (Sk.execStart) Sk.execStart = new Date(Number(Sk.execStart) + Date.now() - started);
         }
@@ -78,6 +93,7 @@ export async function runPython(code, { input = () => "", onOutput } = {}) {
         __future__: Sk.python3,
         execLimit: TIME_LIMIT_MS,
         yieldLimit: 100,
+        syspath: [], // a new list of loaded modules each run, so an edited file is imported fresh
         inputfun: ask,
         inputfunTakesPrompt: true,
         output: (text) => {
@@ -85,6 +101,9 @@ export async function runPython(code, { input = () => "", onOutput } = {}) {
             onOutput?.(output);
         },
         read: (file) => {
+            // Project files: Skulpt asks for "./name.py" when the program imports "name".
+            const local = files && file.startsWith("./") ? files[folder + file.slice(2)] : undefined;
+            if (local !== undefined) return prepare(local);
             const source = Sk.builtinFiles?.files[file];
             if (source === undefined) throw new Error(`File not found: '${file}'`);
             return source;
@@ -92,9 +111,10 @@ export async function runPython(code, { input = () => "", onOutput } = {}) {
     });
 
     try {
-        await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("<stdin>", false, normalizeCode(code), true));
+        await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody("<stdin>", false, prepare(code), true));
         return { output };
     } catch (error) {
+        if (error instanceof StoppedError || signal?.aborted) return { output, stopped: true };
         return { output, error: explainError(String(error)) };
     }
 }

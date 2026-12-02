@@ -51,15 +51,16 @@ async function openStudio(options = {}) {
     return { context, page, errors };
 }
 
-async function createSite(page, name) {
+async function createSite(page, name, template = "site") {
     await page.locator("#new-project").click();
     await page.locator("#dialog input[type=text]").fill(name);
+    await page.locator(`#dialog input[name=template][value=${template}]`).check();
     await page.locator("#dialog-confirm").click();
     await page.locator("#workspace:not([hidden])").waitFor();
 }
 
 const tree = (page) => page.locator("#tree .tree-item span").allTextContents();
-const CODEMIRROR = "/vendor/codemirror-6.44.2/codemirror.js";
+const CODEMIRROR = "/js/codemirror.js"; // written by tools/codemirror, points at the current bundle
 const editorText = (page) => page.locator(".cm-editor").evaluate(async (element, url) =>
     (await import(url)).EditorView.findFromDOM(element).state.doc.toString(), CODEMIRROR);
 
@@ -292,6 +293,106 @@ test("a folder renamed to \"delete\" is renamed, not deleted", async () => {
     const names = await tree(page);
     assert.ok(names.includes("delete") && names.includes("bit.webp"), "the folder and the image inside it are still there");
     assert.ok(!names.includes("imagens"));
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+// ---------- Python ----------
+
+const consoleText = (page) => page.locator("#console").innerText();
+
+async function runAndAnswer(page, answer) {
+    await page.locator("#run").click();
+    const field = page.locator("#console .console-input");
+    await field.waitFor();
+    await field.fill(answer);
+    await field.press("Enter");
+    await page.locator("#run:not([disabled])").waitFor();
+}
+
+test("a Python project imports its own file, runs again after an edit, and runs the same with Python 3", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Meu Jogo", "python");
+
+    // A Python-only project opens on main.py with the console ready.
+    assert.equal(await page.locator(".file-tab.is-active button").first().getAttribute("title"), "main.py");
+    assert.equal(await page.locator("#run-label").textContent(), "Executar main.py");
+    assert.ok(await page.locator("#console").isVisible());
+
+    await runAndAnswer(page, "Ana");
+    assert.match(await consoleText(page), /Qual é o seu nome\? Ana\nOlá, Ana! Bem-vindo ao jogo\./);
+
+    // Edit the imported file: the button now runs jogo.py, so go back to main.py and run again.
+    await openInTree(page, "jogo.py");
+    assert.equal(await page.locator("#run-label").textContent(), "Executar jogo.py");
+    await typeAfter(page, "Bem-vindo ao jogo.", " Boa sorte!");
+    await openInTree(page, "main.py");
+    await runAndAnswer(page, "Ana");
+    assert.match(await consoleText(page), /Olá, Ana! Bem-vindo ao jogo\. Boa sorte!/);
+
+    // Opening an HTML or CSS file would bring the page back; this project has none, so the console stays.
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#download").click()]);
+    const dir = mkdtempSync(join(tmpdir(), "estudio-"));
+    await download.saveAs(join(dir, "jogo.zip"));
+    execFileSync("unzip", ["-q", join(dir, "jogo.zip"), "-d", dir]);
+    const printed = execFileSync("python3", ["main.py"], { cwd: join(dir, "meu-jogo"), input: "Ana\n", encoding: "utf8" });
+    assert.match(printed, /Olá, Ana! Bem-vindo ao jogo\. Boa sorte!/);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("Python runs the text exactly as written, stops when asked, and recovers after an infinite loop", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Testes", "python");
+    const setMain = (code) => page.locator(".cm-editor").evaluate(async (element, [code, url]) => {
+        const view = (await import(url)).EditorView.findFromDOM(element);
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: code } });
+    }, [code, CODEMIRROR]);
+
+    // Accents and an arrow inside a string print as written, as they would with Python 3.
+    await setMain('print("Ação → coração ≥ 3")\n');
+    await page.locator("#run").click();
+    await page.locator("#run:not([disabled])").waitFor();
+    assert.equal((await consoleText(page)).trim(), "Ação → coração ≥ 3");
+
+    // A run waiting for input can be stopped, and nothing else runs meanwhile.
+    await setMain('nome = input("Nome? ")\nprint("Oi", nome)\n');
+    await page.locator("#run").click();
+    await page.locator("#console .console-input").waitFor();
+    assert.ok(await page.locator("#run").isDisabled(), "no second run while one waits for input");
+    await page.locator("#stop").click();
+    await page.locator("#console", { hasText: "Execução parada." }).waitFor();
+    assert.ok(!(await consoleText(page)).includes("Oi"));
+
+    // An infinite loop hits the time limit, and the next run works.
+    await setMain("while True:\n    pass\n");
+    await page.locator("#run").click();
+    await page.locator("#console", { hasText: "laço infinito" }).waitFor({ timeout: 15000 });
+    await setMain('print("de volta")\n');
+    await page.locator("#run").click();
+    await page.locator("#run:not([disabled])").waitFor();
+    assert.equal((await consoleText(page)).trim(), "de volta");
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("in a site with HTML and Python, the result follows the open file", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Misto");
+    await page.locator("#tree .tree-item", { hasText: /^index\.html$/ }).click();
+    await page.locator("#add-file").click();
+    await page.locator("#dialog input[type=text]").fill("contas.py");
+    await page.locator("#dialog-confirm").click();
+    assert.ok(await page.locator("#console").isVisible() && !(await page.locator("#preview").isVisible()));
+    await page.locator("#run").click();
+    await page.locator("#console", { hasText: "Olá!" }).waitFor();
+
+    await openInTree(page, "style.css");
+    assert.ok(await page.locator("#preview").isVisible() && !(await page.locator("#console").isVisible()));
+    assert.equal(await page.locator("#page-select").inputValue(), "index.html");
 
     assert.deepEqual(errors, []);
     await context.close();

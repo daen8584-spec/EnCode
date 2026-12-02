@@ -37,10 +37,10 @@ sign-in is refused.
 | `js/grading.js` | How answers are checked: Python by its output, HTML by its parsed tree, CSS by resolved values |
 | `js/progress.js` | Loading and saving a student's progress |
 | `js/progress-core.js` | How a finished lesson changes progress, and the transactions that save it. No Firebase imports, so the tests run it too |
-| `js/estudio.js`, `js/studio-*.js`, `css/estudio.css` | Estúdio Web, where students build a website from HTML and CSS files. `studio-project.js` (files and folders), `studio-store.js` (saving on the device) and `studio-zip.js` (the download) have no DOM, so Node tests them |
+| `js/estudio.js`, `js/studio-*.js`, `css/estudio.css` | Estúdio Web, where students build a website from HTML and CSS files, or a Python program. `studio-project.js` (files and folders), `studio-store.js` (saving on the device) and `studio-zip.js` (the download) have no DOM, so Node tests them |
 | `js/game.js`, `js/xp.js` | Ranks, daily missions, the chest, and how much XP each lesson pays |
 | `firestore.rules` | Who may read and write what. Each student can only touch their own `users/{uid}` |
-| `vendor/` | Third-party code served from this site (Skulpt, CodeMirror), in folders named after their version |
+| `vendor/` | Third-party code served from this site (Skulpt, CodeMirror), in folders named after their version or content |
 | `tools/codemirror/` | How the CodeMirror bundle in `vendor/` is built |
 | `tests/` | Content and security-rule tests, with their own `package.json` |
 
@@ -86,8 +86,8 @@ All of them run on every push and pull request (`.github/workflows/test.yml`).
 
 ## Estúdio Web
 
-Students build a small website: folders, `.html` and `.css` files, and images from a bundled set
-(`js/studio-images.js`), so nothing is uploaded. Each project is saved in `localStorage` under the
+Students build a small website or Python program: folders, `.html`, `.css` and `.py` files, and
+images from a bundled set (`js/studio-images.js`), so nothing is uploaded. Each project is saved in `localStorage` under the
 signed-in student (`encoder-studio:{uid}:project:{id}`), so students sharing a tablet each see their
 own. If the device refuses a save (storage full or turned off), the student stays on the site with
 **Tentar novamente** and **Baixar ZIP**, and the browser asks before the tab closes. The preview is a
@@ -97,17 +97,25 @@ page in `paginas/` uses `../css/style.css` both in the preview and in the downlo
 preview's own small script may run there; students' scripts are blocked by its Content-Security-Policy.
 **Baixar** downloads the project as a ZIP.
 
+Opening a `.py` file turns the result pane into a console, and **Executar** runs that file with the
+same Skulpt runner as the lessons (`js/python.js`), including `input()` and the time limit. A file can
+`import` the project's other `.py` files beside it, and each run imports them fresh, so an edit shows
+up on the next run. Project code runs exactly as written (`normalize: false`), the same text that is
+in the ZIP, so it prints the same as with Python 3 on a computer.
+
 The editor is CodeMirror 6, bundled into one file that only `estudio.html` loads. To rebuild it
-after changing a version in `tools/codemirror/package.json`:
+after changing `tools/codemirror/package.json` or `entry.js`:
 
 ```sh
 cd tools/codemirror
 npm ci
-npm run build    # writes vendor/codemirror-<version>/ with the bundle and its licenses
+npm run build    # writes vendor/codemirror-<hash>/ and points js/codemirror.js at it
 ```
 
-Then update the import path in `js/estudio.js` and `tests/studio.test.mjs` if the version changed.
-The bundle leaves out the JavaScript grammar (`no-javascript.js`): Estúdio is HTML and CSS only.
+The folder is named after a hash of the bundle, because `/vendor/*` is cached for a year: a changed
+bundle always gets a new path. Estúdio and its tests import it through `js/codemirror.js`, which the
+build writes. The bundle leaves out the JavaScript grammar (`no-javascript.js`): Estúdio never runs
+students' JavaScript.
 
 ## How progress is saved
 

@@ -1,13 +1,15 @@
-// Estúdio Web: students build a small website with HTML and CSS files, see it as they type,
-// and download it. Projects are saved on this device, per student.
+// Estúdio Web: students build a small website with HTML and CSS, or a Python program, see it as
+// they type or run it, and download it. Projects are saved on this device, per student.
 import { requireUser } from "./auth.js";
 import { $, h, toast } from "./dom.js";
 import { createMascot } from "./mascot.js";
+import { runPython } from "./python.js";
 import { IMAGES } from "./studio-images.js";
 import { previewDocument } from "./studio-preview.js";
 import {
     MAX_PROJECT_BYTES, ProjectError, TEMPLATES, addFile, addFolder, addImage, childrenOf, cleanName,
-    extensionOf, folderOf, foldersFor, fromTemplate, has, isFolder, moveTo, nameOf, pagesOf, remove, resolve, setText, sizeOf
+    extensionOf, folderOf, foldersFor, fromTemplate, has, isFolder, moveTo, nameOf, pagesOf, pythonFilesOf, remove, resolve,
+    setText, sizeOf
 } from "./studio-project.js";
 import { deleteProject, listProjects, loadProject, saveProject } from "./studio-store.js";
 import { zipProject } from "./studio-zip.js";
@@ -15,8 +17,8 @@ import {
     EditorState, EditorView, HighlightStyle, autocompletion, bracketMatching, closeBrackets, closeBracketsKeymap,
     completionKeymap, css, defaultKeymap, drawSelection, highlightActiveLine, highlightActiveLineGutter,
     highlightSelectionMatches, history as editHistory, historyKeymap, html, indentOnInput, indentWithTab, keymap,
-    lineNumbers, redo, syntaxHighlighting, tags, undo
-} from "../vendor/codemirror-6.44.2/codemirror.js";
+    lineNumbers, python, redo, syntaxHighlighting, tags, undo
+} from "./codemirror.js";
 
 const user = await requireUser();
 const uid = user.uid;
@@ -102,6 +104,7 @@ function showProjects() {
     // Never leave a site whose latest changes are not saved: the student keeps the editor,
     // with a way to retry or to download what they have.
     if (project && !flushSave()) return showSaveProblem();
+    stopProgram();
     project = null;
     history.replaceState(null, "", location.pathname);
     ui.workspace.hidden = true;
@@ -189,9 +192,13 @@ function openProject(id) {
         saved = JSON.parse(sessionStorage.getItem(uiKey())) ?? {};
     } catch {}
     openTabs = (saved.tabs ?? []).filter((path) => has(project, path) && !isFolder(project, path));
-    const first = saved.active && has(project, saved.active) ? saved.active : has(project, "index.html") ? "index.html" : pagesOf(project)[0];
+    const first = saved.active && has(project, saved.active) ? saved.active
+        : ["index.html", "main.py"].find((path) => has(project, path)) ?? pagesOf(project)[0] ?? Object.keys(pythonFilesOf(project))[0];
     previewPage = pagesOf(project).includes(saved.page) ? saved.page : first && extensionOf(first) === "html" ? first : pagesOf(project)[0] ?? null;
     activePath = null;
+    runPath = null;
+    resultMode = "page";
+    clearConsole();
     if (first) openFile(first);
     else renderFiles();
     renderPreview();
@@ -278,6 +285,7 @@ async function itemMenu(path) {
         for (const key of [...states.keys()]) if (inside(key)) states.delete(key);
         if (activePath && inside(activePath)) activePath = null;
         if (previewPage && inside(previewPage)) previewPage = pagesOf(project)[0] ?? null;
+        if (runPath && inside(runPath)) runPath = null;
         if (inside(selectedFolder)) selectedFolder = folderOf(path);
     } else {
         const target = result.path;
@@ -290,6 +298,7 @@ async function itemMenu(path) {
         }
         if (activePath) activePath = moved(activePath);
         if (previewPage) previewPage = moved(previewPage);
+        if (runPath) runPath = moved(runPath);
         selectedFolder = moved(selectedFolder);
         for (let folder = folderOf(target); folder; folder = folderOf(folder)) collapsed.delete(folder);
         if (folderOf(target) !== folderOf(path) && !isFolder(project, target)) {
@@ -306,7 +315,7 @@ async function newFile() {
     const field = textField(`Nome do arquivo${folder ? ` em ${folder}/` : ""}`, "", "pagina.html");
     const path = await ask({
         title: "Novo arquivo",
-        text: "Termine o nome com .html para uma página ou .css para estilos.",
+        text: "Termine o nome com .html para uma página, .css para estilos ou .py para Python.",
         body: [field.element],
         confirm: "Criar",
         read: () => addFile(project, folder, cleanName(field.input.value), starterFor(cleanName(field.input.value)))
@@ -317,9 +326,10 @@ async function newFile() {
     view.focus(); // ready to type in the new file
 }
 
-const starterFor = (name) => extensionOf(name) === "html"
-    ? `<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n    <meta charset="utf-8">\n    <title>${name.replace(/\.html$/, "")}</title>\n</head>\n<body>\n    \n</body>\n</html>\n`
-    : "";
+const starterFor = (name) => ({
+    html: `<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n    <meta charset="utf-8">\n    <title>${name.replace(/\.html$/, "")}</title>\n</head>\n<body>\n    \n</body>\n</html>\n`,
+    py: 'print("Olá!")\n'
+})[extensionOf(name)] ?? "";
 
 async function newFolder() {
     const folder = targetFolder();
@@ -414,7 +424,7 @@ function stateFor(path) {
     if (!states.has(path)) {
         states.set(path, EditorState.create({
             doc: project.entries[path].text,
-            extensions: [...baseExtensions, extensionOf(path) === "css" ? css() : html()]
+            extensions: [...baseExtensions, { css, py: python }[extensionOf(path)]?.() ?? html()]
         }));
     }
     return states.get(path);
@@ -430,6 +440,12 @@ function openFile(path) {
         previewHash = "";
         renderPreview();
     }
+    // A Python file shows the console and becomes what Executar runs; HTML and CSS bring back the page.
+    if (extensionOf(path) === "py") {
+        runPath = path;
+        resultMode = "console";
+    } else if (extensionOf(path) !== "png" && extensionOf(path) !== "webp") resultMode = "page";
+    showResult();
     showActive();
     if (matchMedia("(max-width: 899px)").matches && document.body.dataset.pane === "files") showPane("code");
 }
@@ -471,7 +487,8 @@ function renderTabs() {
 // A row of the symbols HTML and CSS need most, for tablet keyboards that hide them.
 const SYMBOLS = {
     html: ["<", ">", "/", "=", "\"", "!", "-"],
-    css: ["{", "}", ":", ";", "#", ".", "-", "%"]
+    css: ["{", "}", ":", ";", "#", ".", "-", "%"],
+    py: [":", "(", ")", "\"", "=", "[", "]", "#", "_"]
 };
 
 function renderSymbols(language) {
@@ -523,6 +540,88 @@ addEventListener("message", (event) => {
         toast(target ? `Não existe "${target.path}" neste projeto.` : "Links para outros sites funcionam no site baixado.", target ? "error" : "info");
     }
 });
+
+// ---------- Python console ----------
+
+const consoleOut = $("console");
+let runPath = null;        // the .py file Executar runs: the last one opened
+let resultMode = "page";   // "page" shows the website preview, "console" the Python console
+let running = null;        // the AbortController of the run in progress
+
+function showResult() {
+    const python = resultMode === "console";
+    $("page-head").hidden = python;
+    ui.preview.hidden = python;
+    $("console-head").hidden = !python;
+    consoleOut.hidden = !python;
+    $("run-label").textContent = runPath ? `Executar ${nameOf(runPath)}` : "Executar";
+    $("run").disabled = Boolean(running) || !runPath;
+    $("stop").hidden = !running;
+    if (python && !running && !consoleOut.childNodes.length) clearConsole();
+}
+
+function clearConsole() {
+    consoleOut.replaceChildren(h("span", { className: "is-hint", textContent: runPath ? `Toque em Executar para rodar ${nameOf(runPath)}.` : "" }));
+}
+
+async function runProgram() {
+    if (running || !runPath || !has(project, runPath)) return;
+    flushSave();
+    const controller = new AbortController();
+    running = controller;
+    const target = runPath;
+    consoleOut.replaceChildren();
+    showResult();
+    bit.hush();
+    let shown = 0;
+    const tail = () => consoleOut.textContent.endsWith("\n") || !consoleOut.textContent ? "" : "\n";
+
+    // input(): the prompt and a field to type into, inline like a terminal.
+    const ask = (prompt) => new Promise((resolve) => {
+        const field = h("input", {
+            className: "console-input", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false,
+            ariaLabel: prompt.trim() || "Digite a resposta e aperte Enter", placeholder: "Enter"
+        });
+        field.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            field.replaceWith(`${field.value}\n`);
+            resolve(field.value);
+        });
+        controller.signal.addEventListener("abort", () => field.replaceWith("\n"), { once: true });
+        consoleOut.append(prompt, field);
+        field.focus();
+    });
+
+    try {
+        const files = pythonFilesOf(project);
+        const result = await runPython(files[target], {
+            files,
+            entry: target,
+            normalize: false, // run exactly the text the downloaded project holds
+            input: ask,
+            signal: controller.signal,
+            // onOutput gets everything printed so far; only the new part is added
+            onOutput: (text) => {
+                consoleOut.append(text.slice(shown));
+                shown = text.length;
+            }
+        });
+        if (result.stopped) consoleOut.append(h("span", { className: "is-hint", textContent: `${tail()}Execução parada.` }));
+        else if (result.error) consoleOut.append(h("span", { className: "is-error", textContent: `${tail()}${result.error}` }));
+        else if (!consoleOut.textContent) consoleOut.append(h("span", { className: "is-hint", textContent: "(sem saída)" }));
+    } catch (error) {
+        console.error(error);
+        consoleOut.append(h("span", { className: "is-error", textContent: `${tail()}Não foi possível carregar o Python. Verifique sua conexão.` }));
+    } finally {
+        running = null;
+        showResult();
+    }
+}
+
+function stopProgram() {
+    running?.abort();
+}
 
 // ---------- saving ----------
 
@@ -595,7 +694,9 @@ async function download() {
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-        speak("Pronto! Abra o arquivo .zip, entre na pasta e abra o index.html no navegador.");
+        speak(pagesOf(project).length
+            ? "Pronto! Abra o arquivo .zip, entre na pasta e abra o index.html no navegador."
+            : "Pronto! Para rodar no computador, instale o Python 3, abra a pasta e digite: python main.py");
     } catch (error) {
         console.error(error);
         toast("Não foi possível baixar agora. Tente de novo.", "error");
@@ -619,7 +720,9 @@ const TIPS = [
     "Para ligar o CSS a uma página, coloque <link rel=\"stylesheet\" href=\"css/style.css\"> dentro do <head>.",
     "Numa página dentro de uma pasta, use ../ para voltar uma pasta. Por exemplo: ../css/style.css",
     "Links entre páginas funcionam no Resultado. Experimente clicar em um!",
-    "Tudo fica salvo neste aparelho. Toque em Baixar para levar o site para qualquer computador."
+    "Tudo fica salvo neste aparelho. Toque em Baixar para levar o site para qualquer computador.",
+    "Em Python, um arquivo pode usar outro: em main.py, escreva import jogo para usar as funções de jogo.py.",
+    "O botão Executar roda o arquivo .py que você abriu por último. Para rodar o programa todo, abra o main.py."
 ];
 let tip = 0;
 bit.root.addEventListener("click", () => {
@@ -641,12 +744,13 @@ function icon(d) {
 }
 
 function fileIcon(path, folder, open = false) {
-    const kind = folder ? "folder" : extensionOf(path) === "html" ? "html" : extensionOf(path) === "css" ? "css" : "image";
+    const kind = folder ? "folder" : { html: "html", css: "css", py: "python" }[extensionOf(path)] ?? "image";
     const shapes = {
         folder: open ? "M3 7h6l2 2h10l-2 10H3z" : "M3 6h6l2 2h10v11H3z",
         html: "M8 8l-4 4 4 4M16 8l4 4-4 4",
         css: "M8 4c-2 0-2 2-2 4s-2 4-2 4 2 2 2 4 0 4 2 4M16 4c2 0 2 2 2 4s2 4 2 4-2 2-2 4 0 4-2 4",
-        image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"
+        image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5",
+        python: "M12 3c-4 0-4 2-4 3v2h4v1H6c-2 0-3 1-3 4s1 4 3 4h1v-3c0-1.5 1-2.5 2.5-2.5h5c1.5 0 2.5-1 2.5-2.5V6c0-1-1-3-5-3zM12 21c4 0 4-2 4-3v-2h-4v-1h6c2 0 3-1 3-4s-1-4-3-4h-1v3c0 1.5-1 2.5-2.5 2.5h-5C8 12.5 7 13.5 7 15v3c0 1 1 3 5 3z"
     };
     const svg = icon(shapes[kind]);
     svg.classList.add("file-icon", `is-${kind}`);
@@ -673,6 +777,9 @@ $("add-file").addEventListener("click", newFile);
 $("add-folder").addEventListener("click", newFolder);
 $("add-image").addEventListener("click", newImage);
 $("reload").addEventListener("click", () => { previewHash = ""; renderPreview(); });
+$("run").addEventListener("click", runProgram);
+$("stop").addEventListener("click", stopProgram);
+$("clear-console").addEventListener("click", () => { if (!running) clearConsole(); });
 ui.pageSelect.addEventListener("change", () => {
     previewPage = ui.pageSelect.value;
     previewHash = "";
