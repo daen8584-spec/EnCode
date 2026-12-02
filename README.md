@@ -72,7 +72,8 @@ npx playwright install chromium   # once
 npm run test:units                # lesson logic, in Node
 npm run test:content              # lesson content, in a headless browser
 npm run test:studio               # Estúdio Web, in a headless browser (desktop and tablet)
-npm run test:rules                # Firestore rules, on the emulator (needs Java 21)
+npm run test:rules                # Firestore rules and the save and sync code, on the emulator (needs Java 21)
+npm run test:sync                 # two tablets syncing Estúdio projects, in a browser, on the emulator
 ```
 
 All of them run on every push and pull request (`.github/workflows/test.yml`).
@@ -102,6 +103,35 @@ same Skulpt runner as the lessons (`js/python.js`), including `input()` and the 
 `import` the project's other `.py` files beside it, and each run imports them fresh, so an edit shows
 up on the next run. Project code runs exactly as written (`normalize: false`), the same text that is
 in the ZIP, so it prints the same as with Python 3 on a computer.
+
+### Saving to the account
+
+Every change is saved on the device first; about two seconds after the student stops typing (and when
+Estúdio opens or the connection comes back) it is sent to `users/{uid}/projects/{id}`, so the site
+opens on any device. The status line says "Salvo neste aparelho" until the account has it, then
+"Salvo na sua conta". `js/studio-sync.js` does the work; it has no Firebase imports, so
+`tests/studio-sync.test.mjs` runs it on the emulator with two simulated tablets.
+
+- **Revisions.** A project starts at revision 1 and every save adds exactly one, in a transaction
+  that only writes if the account still has the revision this device started from. The rules enforce
+  both.
+- **Conflicts.** If another device saved first, the project keeps that version, and the edits made
+  here become a new project, "Nome (cópia de conflito)". Bit says so, and if the student had the
+  project open, the copy opens with their latest text.
+- **Retries.** Before sending, the device records the save as an attempt with its own id and the
+  version it sends; the account keeps the ids of its last ten saves. After a lost reply, the device
+  finds its attempt there and knows exactly which version landed, so nothing is sent twice and a
+  conflict makes one copy however often it is retried. Typing during a save stays waiting for the
+  next one.
+- **Deleting.** A deleted project becomes a tombstone, so other devices drop their copy; its id is
+  never used again. Edits made elsewhere to a project deleted meanwhile become a conflict copy. A
+  delete queued offline on a project that changed elsewhere does not delete the newer version: Bit
+  says so, and the student can delete it again.
+- **Size.** Estúdio keeps a project in the account up to 200 KB. The rules cap the number of files,
+  not the bytes, so this limit is Estúdio's own: a bigger project stays editable and downloadable on
+  the device, and Bit explains why it is not in the account.
+
+Projects saved by earlier versions of Estúdio are sent to the account the first time it opens.
 
 ### Bit's help
 

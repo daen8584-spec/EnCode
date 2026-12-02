@@ -2,6 +2,8 @@
 import { after, before, beforeEach, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import firebase from "firebase/compat/app";
+import "firebase/compat/firestore";
 
 const RULES = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 const ANA = "ana";
@@ -89,4 +91,50 @@ test("a receipt holds only its date", async () => {
     await assertFails(receipt(as(ANA), ANA, "r1").set({ date: "2026-11-24", xp: 50 }));
     await assertFails(receipt(as(ANA), ANA, "r2").set({ date: 20261124 }));
     await assertFails(receipt(as(ANA), ANA, "r".repeat(65)).set({ date: "2026-11-24" }));
+});
+
+// ---------- Estúdio Web projects ----------
+
+const NOW = () => firebase.firestore.FieldValue.serverTimestamp();
+const projectDoc = (db, uid, id = "p1") => userDoc(db, uid).collection("projects").doc(id);
+const live = (revision, extra = {}) => ({
+    name: "Meu Site", entries: { "index.html": { type: "file", text: "<h1>Oi</h1>" } },
+    revision, writes: [`w${revision}`], updatedAt: NOW(), deleted: false, ...extra
+});
+const tombstone = (revision) => ({ deleted: true, revision, writes: [`w${revision}`], updatedAt: NOW() });
+
+test("a project starts at revision 1, only its owner can see or change it", async () => {
+    await assertFails(projectDoc(as(ANA), ANA).set(live(2)));
+    await assertSucceeds(projectDoc(as(ANA), ANA).set(live(1)));
+    await assertSucceeds(projectDoc(as(ANA), ANA).get());
+    await assertFails(projectDoc(as(BIA), ANA).get());
+    await assertFails(projectDoc(as(BIA), ANA).set(live(2)));
+});
+
+test("every save adds exactly one to the revision", async () => {
+    await assertSucceeds(projectDoc(as(ANA), ANA).set(live(1)));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1)));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(3)));
+    await assertSucceeds(projectDoc(as(ANA), ANA).set(live(2)));
+});
+
+test("a tombstone is final: its id is never used again, and projects are never removed", async () => {
+    await assertSucceeds(projectDoc(as(ANA), ANA).set(live(1)));
+    await assertFails(projectDoc(as(ANA), ANA).delete());
+    await assertFails(projectDoc(as(ANA), ANA).set({ ...tombstone(2), name: "x" }), "a tombstone has no files");
+    await assertSucceeds(projectDoc(as(ANA), ANA).set(tombstone(2)));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(3)));
+    await assertFails(projectDoc(as(ANA), ANA).set(tombstone(3)));
+});
+
+test("a project has only its fields, a name, at most 120 files and 10 recent saves, and the server's time", async () => {
+    const files = Object.fromEntries(Array.from({ length: 121 }, (_, i) => [`f${i}.html`, { type: "file", text: "" }]));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1, { xp: 50 })));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1, { name: "" })));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1, { name: "x".repeat(61) })));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1, { entries: files })));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1, { writes: Array.from({ length: 11 }, (_, i) => `w${i}`) })));
+    await assertFails(projectDoc(as(ANA), ANA).set(live(1, { updatedAt: new Date() })));
+    await assertFails(projectDoc(as(ANA), ANA, "x".repeat(65)).set(live(1)));
+    await assertSucceeds(projectDoc(as(ANA), ANA).set(live(1)));
 });

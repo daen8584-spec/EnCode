@@ -1,6 +1,7 @@
 // Estúdio Web: students build a small website with HTML and CSS, or a Python program, see it as
 // they type or run it, and download it. Projects are saved on this device, per student.
 import { requireUser } from "./auth.js";
+import { collection, db, doc, getDocs, runTransaction, serverTimestamp } from "./firebase.js";
 import { $, h, toast } from "./dom.js";
 import { createMascot } from "./mascot.js";
 import { runPython } from "./python.js";
@@ -11,9 +12,10 @@ import { previewDocument } from "./studio-preview.js";
 import {
     MAX_PROJECT_BYTES, ProjectError, TEMPLATES, addFile, addFolder, addImage, childrenOf, cleanName,
     extensionOf, folderOf, foldersFor, fromTemplate, has, isFolder, moveTo, nameOf, pagesOf, pythonFilesOf, remove, resolve,
-    setText, sizeOf
+    setName, setText, sizeOf
 } from "./studio-project.js";
-import { deleteProject, listProjects, loadProject, saveProject } from "./studio-store.js";
+import { deleteProject, deviceStore, listProjects, loadProject, saveProject } from "./studio-store.js";
+import { isClean, syncAll, syncOf, syncProject, tooBigToSync } from "./studio-sync.js";
 import { zipProject } from "./studio-zip.js";
 import {
     EditorState, EditorView, HighlightStyle, autocompletion, bracketMatching, closeBrackets, closeBracketsKeymap,
@@ -134,7 +136,14 @@ function renderProjectList() {
 async function confirmDeleteProject(item) {
     const ok = await ask({ title: `Excluir "${item.name}"?`, text: "O site e todos os arquivos dele serão apagados deste aparelho.", confirm: "Excluir", danger: true });
     if (!ok) return;
-    deleteProject(localStorage, uid, item.id);
+    const stored = loadProject(localStorage, uid, item.id);
+    const sync = stored && syncOf(stored);
+    if (!stored || (!sync.revision && !sync.pending)) deleteProject(localStorage, uid, item.id); // never reached the account
+    else {
+        // Hidden here at once; the account is told when it can be, so other devices drop it too.
+        saveProject(localStorage, uid, { ...stored, sync: { ...sync, deleted: true } });
+        syncSoon(0);
+    }
     renderProjectList();
 }
 
@@ -157,6 +166,7 @@ async function createProject() {
         return toast("Não há espaço neste aparelho para salvar um novo site.", "error");
     }
     openProject(created.id);
+    syncSoon(0);
 }
 
 // ---------- workspace ----------
@@ -188,6 +198,7 @@ function openProject(id) {
     document.body.dataset.screen = "workspace";
     unsaved = false;
     setSaveState("saved");
+    showSyncState();
 
     let saved = {};
     try {
@@ -650,8 +661,21 @@ let warnedSize = false;
 
 function setSaveState(state) {
     ui.saveState.dataset.state = state;
-    ui.saveState.textContent = { saved: "Salvo neste aparelho", saving: "Salvando...", error: "Não foi possível salvar" }[state];
+    ui.saveState.textContent = {
+        saved: "Salvo neste aparelho",
+        saving: "Salvando...",
+        error: "Não foi possível salvar",
+        cloud: "Salvo na sua conta",
+        sending: "Enviando para a sua conta...",
+        paused: "Só neste aparelho: grande demais para a conta"
+    }[state];
     $("save-problem").hidden = state !== "error";
+}
+
+// Where the open site is saved: in the account, or so far only on this device.
+function showSyncState() {
+    if (!project || ui.saveState.dataset.state === "error" || unsaved) return;
+    setSaveState(syncing ? "sending" : tooBigToSync(project) ? "paused" : isClean(project) ? "cloud" : "saved");
 }
 
 // Saves now if anything is unsaved. Returns false when the device refused, and the changes stay unsaved.
@@ -663,6 +687,7 @@ function flushSave() {
         saveProject(localStorage, uid, project);
         unsaved = false;
         setSaveState("saved");
+        showSyncState();
         return true;
     } catch (error) {
         console.error(error);
@@ -686,15 +711,112 @@ function changed({ tree = true } = {}) {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, 300);
     scheduleChecks();
+    syncSoon();
     const big = sizeOf(project) > MAX_PROJECT_BYTES;
     if (big && !warnedSize) toast("Seu site está ficando grande demais. Divida em arquivos menores ou apague o que não usa.", "error");
     warnedSize = big;
 }
 
-addEventListener("pagehide", flushSave);
+addEventListener("pagehide", () => {
+    flushSave();
+    syncSoon(0); // best effort: whatever does not reach the account now is sent the next time Estúdio opens
+});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
 // Closing the tab or leaving for another page with changes the device refused: let the browser ask first.
 addEventListener("beforeunload", (event) => { if (!flushSave()) event.preventDefault(); });
+
+// ---------- the student's account ----------
+// Every change is saved on this device first (above); here it is sent to the account, so the
+// site opens on other devices too. See studio-sync.js for how conflicts and deletes are settled.
+
+const FIRESTORE = { collection, doc, getDocs, runTransaction, serverTimestamp };
+const device = deviceStore(localStorage, uid);
+let syncing = false;
+let syncTimer = 0;
+let syncAgain = false;
+
+// The device as sync sees it. The open site is read from memory, so typing not yet saved counts.
+const syncStore = {
+    ids: device.ids,
+    get: (id) => project?.id === id ? project : device.get(id),
+    put(next) {
+        if (project?.id !== next.id) return device.put(next);
+        if (next.entries === project.entries && next.name === project.name) {
+            project.sync = next.sync; // only what the account knows changed
+            device.put(project);
+        } else {
+            device.put(next);
+            reopened.add(next.id); // the account's version replaced the open one
+        }
+    },
+    remove(id) {
+        device.remove(id);
+        if (project?.id === id) reopened.add(id);
+    }
+};
+const reopened = new Set();
+
+function syncSoon(delay = 2000) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncNow, delay);
+}
+
+async function syncNow({ everything = false } = {}) {
+    if (syncing) {
+        syncAgain = true;
+        return;
+    }
+    if (navigator.onLine === false) return;
+    if (!flushSave() && project) return; // the device comes first
+    syncing = true;
+    showSyncState();
+    const run = async () => {
+        const results = everything || !project
+            ? await syncAll(FIRESTORE, db, uid, syncStore)
+            : [{ id: project.id, ...await syncProject(FIRESTORE, db, uid, syncStore, project.id) }];
+        afterSync(results);
+    };
+    try {
+        // One tab at a time, so two tabs never send the same save.
+        await (navigator.locks?.request(`encoder-studio-sync:${uid}`, run) ?? run());
+    } catch (error) {
+        console.warn("Could not reach the account; the work stays on this device", error);
+    } finally {
+        syncing = false;
+        showSyncState();
+        if (syncAgain || (project && !isClean(project) && !tooBigToSync(project))) {
+            syncAgain = false;
+            syncSoon();
+        }
+    }
+}
+
+const warnedTooBig = new Set();
+
+function afterSync(results) {
+    const openId = project?.id;
+    const paused = results.find((result) => result.id === openId && result.status === "paused");
+    if (paused && !warnedTooBig.has(openId)) {
+        warnedTooBig.add(openId);
+        speak("Este site passou de 200 KB, o limite para guardar na sua conta. Ele continua salvo neste aparelho e você pode baixá-lo. Apague o que não usa para voltar a guardar na conta.");
+    }
+    if (openId && reopened.has(openId)) {
+        // The open site changed under the student: show the copy with their latest text, if one was
+        // made, or else the account's version (or the list, if it was deleted elsewhere).
+        const copy = results.find((result) => result.id === openId)?.copy;
+        project = null;
+        if (copy && loadProject(localStorage, uid, copy)) openProject(copy);
+        else if (loadProject(localStorage, uid, openId)) openProject(openId);
+        else showProjects();
+    }
+    reopened.clear();
+    if (!project) renderProjectList();
+    // Said last, so opening the copy does not talk over it.
+    const notices = results.map((result) => result.notice).filter(Boolean);
+    if (notices.length) speak(notices.join(" "));
+}
+
+addEventListener("online", () => syncNow({ everything: true }));
 
 // ---------- download ----------
 
@@ -949,12 +1071,13 @@ $("project-name").addEventListener("click", async () => {
     const field = textField("Nome do site", project.name);
     const name = await ask({ title: "Renomear site", body: [field.element], confirm: "Salvar", read: () => field.input.value.trim().slice(0, 40) || null });
     if (!name) return;
-    project.name = name;
-    $("project-name").textContent = name;
+    setName(project, name);
+    $("project-name").textContent = project.name;
     changed({ tree: false });
 });
 
 document.body.classList.remove("is-loading");
 const fromHash = location.hash.slice(1);
-if (fromHash && loadProject(localStorage, uid, fromHash)) openProject(fromHash);
+if (fromHash && listProjects(localStorage, uid).some((item) => item.id === fromHash)) openProject(fromHash);
 else showProjects();
+syncNow({ everything: true });

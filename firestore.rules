@@ -28,8 +28,49 @@ service cloud.firestore {
           && isDate(request.resource.data.date);
         allow update, delete: if false;
       }
+
+      // Estúdio Web projects. A project is live, or a tombstone once deleted, so other devices know
+      // to drop their copy. Revisions start at 1 and every write adds exactly 1, which is how a device
+      // knows nobody else saved since it last looked. A tombstone is final: its id is never reused.
+      // The 200 KB limit on a project is kept by Estúdio; these rules cap the number of files.
+      match /projects/{projectId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && projectId.size() <= 64
+          && isLiveProject(request.resource.data)
+          && request.resource.data.revision == 1;
+        allow update: if isOwner(userId)
+          && resource.data.deleted == false
+          && request.resource.data.revision == resource.data.revision + 1
+          && (isLiveProject(request.resource.data) || isProjectTombstone(request.resource.data));
+        allow delete: if false;
+      }
     }
   }
+}
+
+function isLiveProject(data) {
+  return data.keys().hasOnly(['name', 'entries', 'revision', 'writes', 'updatedAt', 'deleted'])
+    && data.keys().hasAll(['name', 'entries', 'revision', 'writes', 'updatedAt', 'deleted'])
+    && data.deleted == false
+    && data.name is string && data.name.size() > 0 && data.name.size() <= 60
+    && data.entries is map && data.entries.size() <= 120
+    && isProjectWrite(data);
+}
+
+function isProjectTombstone(data) {
+  return data.keys().hasOnly(['revision', 'writes', 'updatedAt', 'deleted'])
+    && data.keys().hasAll(['revision', 'writes', 'updatedAt', 'deleted'])
+    && data.deleted == true
+    && isProjectWrite(data);
+}
+
+// `writes` lists the ids of the last saves, so a device that lost the reply to its own save can
+// still recognize it afterwards.
+function isProjectWrite(data) {
+  return data.revision is int
+    && data.writes is list && data.writes.size() >= 1 && data.writes.size() <= 10
+    && data.updatedAt == request.time;
 }
 
 function FIELDS() {

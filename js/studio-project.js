@@ -2,7 +2,7 @@
 // files, and images.
 // No DOM here, so the tests run it in Node.
 //
-// project = { id, name, created, updated, entries }
+// project = { id, name, created, updated, version, entries, sync }
 // entries maps a path ("index.html", "css/style.css") to one of
 //   { type: "folder" }
 //   { type: "file", text }                 .html, .css and .py files
@@ -46,7 +46,13 @@ export function newProject(name, { id = crypto.randomUUID(), now = Date.now() } 
 export const has = (project, path) => Object.hasOwn(project.entries, path);
 export const isFolder = (project, path) => path === "" || project.entries[path]?.type === "folder";
 
-const touch = (project) => { project.updated = Date.now(); return project; };
+// Every change raises `version` by one; sync compares versions, which never collide the way two
+// changes in the same millisecond could.
+const touch = (project) => {
+    project.updated = Date.now();
+    project.version = (project.version ?? 0) + 1;
+    return project;
+};
 
 function checkFree(project, path) {
     if (has(project, path)) throw new ProjectError(`Já existe "${nameOf(path)}" aqui.`);
@@ -93,6 +99,11 @@ export function addImage(project, folder, name, asset) {
     project.entries[path] = { type: "image", asset };
     touch(project);
     return path;
+}
+
+export function setName(project, name) {
+    project.name = name.trim().slice(0, 40) || project.name;
+    return touch(project);
 }
 
 export function setText(project, path, text) {

@@ -13,6 +13,12 @@ import { chromium, devices } from "playwright";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 const AUTH_STUB = `export async function requireUser() { return { uid: localStorage.getItem("test-uid") ?? "ana" }; }`;
+// No account in these tests: every call to Firestore fails as if offline, so work stays on the device.
+// tests/studio-sync-browser.test.mjs covers the account, on the emulator.
+const OFFLINE = "() => Promise.reject(new Error('offline in this test'))";
+const FIREBASE_STUB = `export const db = null;
+export const collection = () => null, doc = () => null, serverTimestamp = () => null;
+export const getDocs = ${OFFLINE}, runTransaction = ${OFFLINE};`;
 const BLUE = "rgb(47, 111, 228)"; // h1 color in the "site" template's css/style.css
 const RED = "rgb(255, 0, 0)";      // h1 color in the print-only stylesheet the first test adds
 
@@ -34,7 +40,7 @@ let browser;
 let site;
 before(async () => {
     browser = await chromium.launch();
-    site = await serve(ROOT, { "/js/auth.js": AUTH_STUB });
+    site = await serve(ROOT, { "/js/auth.js": AUTH_STUB, "/js/firebase.js": FIREBASE_STUB });
 });
 after(async () => {
     await browser?.close();
