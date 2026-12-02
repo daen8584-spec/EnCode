@@ -47,6 +47,11 @@
         </section>
 
         <section class="workspace" id="workspace" hidden>
+            <div class="save-problem" id="save-problem" role="alert" hidden>
+                <span>Suas últimas mudanças não foram salvas neste aparelho.</span>
+                <button class="button is-small" id="save-retry" type="button">Tentar novamente</button>
+                <button class="button is-ghost is-small" id="save-download" type="button">Baixar ZIP</button>
+            </div>
             <div class="pane-tabs" role="tablist" aria-label="Partes do estúdio">
                 <button role="tab" type="button" data-pane="files" aria-selected="false">Arquivos</button>
                 <button role="tab" type="button" data-pane="code" aria-selected="true">Código</button>

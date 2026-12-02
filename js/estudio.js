@@ -7,7 +7,7 @@ import { IMAGES } from "./studio-images.js";
 import { previewDocument } from "./studio-preview.js";
 import {
     MAX_PROJECT_BYTES, ProjectError, TEMPLATES, addFile, addFolder, addImage, childrenOf, cleanName,
-    extensionOf, folderOf, fromTemplate, has, isFolder, nameOf, pagesOf, remove, rename, resolve, setText, sizeOf
+    extensionOf, folderOf, foldersFor, fromTemplate, has, isFolder, moveTo, nameOf, pagesOf, remove, resolve, setText, sizeOf
 } from "./studio-project.js";
 import { deleteProject, listProjects, loadProject, saveProject } from "./studio-store.js";
 import { zipProject } from "./studio-zip.js";
@@ -99,7 +99,9 @@ const textField = (label, value = "", placeholder = "") => {
 let project = null;
 
 function showProjects() {
-    flushSave();
+    // Never leave a site whose latest changes are not saved: the student keeps the editor,
+    // with a way to retry or to download what they have.
+    if (project && !flushSave()) return showSaveProblem();
     project = null;
     history.replaceState(null, "", location.pathname);
     ui.workspace.hidden = true;
@@ -179,6 +181,7 @@ function openProject(id) {
     $("project-actions").hidden = false;
     $("project-name").textContent = project.name;
     document.body.dataset.screen = "workspace";
+    unsaved = false;
     setSaveState("saved");
 
     let saved = {};
@@ -244,7 +247,11 @@ function toggleFolder(path) {
 const targetFolder = () => isFolder(project, selectedFolder) ? selectedFolder : "";
 
 async function itemMenu(path) {
-    const entryName = textField("Novo nome", nameOf(path));
+    const entryName = textField("Nome", nameOf(path));
+    const folderPick = h("select", {}, foldersFor(project, path).map((folder) => h("option", {
+        value: folder, textContent: folder ? `${folder}/` : "Arquivos (fora das pastas)", selected: folder === folderOf(path)
+    })));
+    const folderField = h("label", { className: "field" }, h("span", { textContent: "Mover para" }), folderPick);
     let action = "rename";
     const removeButton = h("button", {
         className: "button is-danger is-small dialog-remove", type: "button", textContent: "Excluir",
@@ -255,9 +262,9 @@ async function itemMenu(path) {
     });
     const result = await ask({
         title: nameOf(path),
-        body: [entryName.element, removeButton],
-        confirm: "Renomear",
-        read: () => action === "delete" ? "delete" : rename(project, path, cleanName(entryName.input.value) || nameOf(path))
+        body: [entryName.element, folderField, removeButton],
+        confirm: "Salvar",
+        read: () => action === "delete" ? "delete" : moveTo(project, path, folderPick.value, cleanName(entryName.input.value) || nameOf(path))
     });
     if (!result) return;
     if (result === "delete") {
@@ -281,6 +288,10 @@ async function itemMenu(path) {
         if (activePath) activePath = moved(activePath);
         if (previewPage) previewPage = moved(previewPage);
         selectedFolder = moved(selectedFolder);
+        for (let folder = folderOf(result); folder; folder = folderOf(folder)) collapsed.delete(folder);
+        if (folderOf(result) !== folderOf(path) && !isFolder(project, result)) {
+            speak("Arquivo movido! Se alguma página usa esse arquivo, confira o caminho no link.");
+        }
     }
     changed();
     if (!activePath && openTabs.length) openFile(openTabs.at(-1));
@@ -300,6 +311,7 @@ async function newFile() {
     if (!path) return;
     changed();
     openFile(path);
+    view.focus(); // ready to type in the new file
 }
 
 const starterFor = (name) => extensionOf(name) === "html"
@@ -384,7 +396,10 @@ const baseExtensions = [
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
     editorTheme,
     EditorView.updateListener.of((update) => {
-        if (!update.docChanged || !activePath) return;
+        if (!activePath || !states.has(activePath)) return;
+        // Keep the stored state current, so renaming or moving the open file never brings back an older one.
+        states.set(activePath, update.state);
+        if (!update.docChanged) return;
         setText(project, activePath, update.state.doc.toString());
         changed({ tree: false });
     })
@@ -403,7 +418,6 @@ function stateFor(path) {
 }
 
 function openFile(path) {
-    if (activePath && states.has(activePath) && project.entries[activePath]?.type === "file") states.set(activePath, view.state);
     activePath = path;
     selectedFolder = folderOf(path);
     for (let folder = folderOf(path); folder; folder = folderOf(folder)) collapsed.delete(folder);
@@ -435,7 +449,6 @@ function showActive() {
 }
 
 function closeTab(path) {
-    if (path === activePath && states.has(path)) states.set(path, view.state);
     const index = openTabs.indexOf(path);
     openTabs.splice(index, 1);
     if (path === activePath) {
@@ -511,32 +524,43 @@ addEventListener("message", (event) => {
 // ---------- saving ----------
 
 let saveTimer = 0;
+let unsaved = false; // changes not yet stored on the device, whether a save is scheduled or one failed
 let warnedSize = false;
 
 function setSaveState(state) {
     ui.saveState.dataset.state = state;
     ui.saveState.textContent = { saved: "Salvo neste aparelho", saving: "Salvando...", error: "Não foi possível salvar" }[state];
+    $("save-problem").hidden = state !== "error";
 }
 
+// Saves now if anything is unsaved. Returns false when the device refused, and the changes stay unsaved.
 function flushSave() {
-    if (!saveTimer || !project) return;
     clearTimeout(saveTimer);
     saveTimer = 0;
+    if (!unsaved || !project) return true;
     try {
         saveProject(localStorage, uid, project);
+        unsaved = false;
         setSaveState("saved");
+        return true;
     } catch (error) {
         console.error(error);
         setSaveState("error");
-        toast("Não foi possível salvar neste aparelho. Baixe seu site para não perder nada.", "error");
+        return false;
     }
+}
+
+function showSaveProblem() {
+    setSaveState("error");
+    speak("Não consegui guardar suas últimas mudanças neste aparelho. Tente de novo ou baixe o site para não perder nada.");
 }
 
 // Something in the project changed: save soon and refresh what shows it.
 function changed({ tree = true } = {}) {
-    setSaveState("saving");
+    unsaved = true;
+    if (ui.saveState.dataset.state !== "error") setSaveState("saving");
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 400);
+    saveTimer = setTimeout(() => { if (!flushSave()) showSaveProblem(); }, 400);
     if (tree) renderFiles();
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, 300);
@@ -547,6 +571,8 @@ function changed({ tree = true } = {}) {
 
 addEventListener("pagehide", flushSave);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
+// Closing the tab or leaving for another page with changes the device refused: let the browser ask first.
+addEventListener("beforeunload", (event) => { if (!flushSave()) event.preventDefault(); });
 
 // ---------- download ----------
 
@@ -635,6 +661,11 @@ $("back").addEventListener("click", (event) => {
     showProjects();
 });
 $("download").addEventListener("click", download);
+$("save-retry").addEventListener("click", () => {
+    if (flushSave()) toast("Pronto, tudo salvo!", "success");
+    else showSaveProblem();
+});
+$("save-download").addEventListener("click", download);
 $("add-file").addEventListener("click", newFile);
 $("add-folder").addEventListener("click", newFolder);
 $("add-image").addEventListener("click", newImage);

@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-    ProjectError, addFile, addFolder, addImage, childrenOf, cleanName, fromTemplate, newProject, pagesOf, remove, rename, resolve
+    ProjectError, addFile, addFolder, addImage, childrenOf, cleanName, foldersFor, fromTemplate, moveTo, newProject, pagesOf, remove,
+    rename, resolve
 } from "../js/studio-project.js";
 import { deleteProject, listProjects, loadProject, saveProject } from "../js/studio-store.js";
 import { zipProject } from "../js/studio-zip.js";
@@ -47,6 +48,26 @@ test("folders keep their contents through renames and removal, and empty folders
     assert.equal(project.entries["paginas/sobre.html"], undefined);
     remove(project, "secoes");
     assert.deepEqual(Object.keys(project.entries), ["vazia"]);
+});
+
+test("files and folders move between folders, never into themselves", () => {
+    const project = newProject("Teste");
+    addFolder(project, "", "css");
+    addFile(project, "", "style.css", "h1 { color: red; }");
+    assert.equal(moveTo(project, "style.css", "css"), "css/style.css");
+    assert.equal(project.entries["css/style.css"].text, "h1 { color: red; }");
+    assert.equal(project.entries["style.css"], undefined);
+
+    addFile(project, "", "style.css");
+    assert.throws(() => moveTo(project, "style.css", "css"), ProjectError, "a file with that name is already there");
+    assert.equal(moveTo(project, "style.css", "css", "extra.css"), "css/extra.css", "move and rename at once");
+
+    addFolder(project, "css", "temas");
+    assert.deepEqual(foldersFor(project, "css"), [""], "css cannot go into itself or css/temas");
+    assert.throws(() => moveTo(project, "css", "css/temas"), ProjectError);
+    addFolder(project, "", "estilos");
+    assert.equal(moveTo(project, "css", "estilos"), "estilos/css");
+    assert.ok(project.entries["estilos/css/temas"] && project.entries["estilos/css/style.css"]);
 });
 
 test("images keep their own extension", () => {

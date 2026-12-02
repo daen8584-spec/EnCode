@@ -4,16 +4,17 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { createReadStream, existsSync, mkdtempSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, devices } from "playwright";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 const AUTH_STUB = `export async function requireUser() { return { uid: localStorage.getItem("test-uid") ?? "ana" }; }`;
 const BLUE = "rgb(47, 111, 228)"; // h1 color in the "site" template's css/style.css
+const RED = "rgb(255, 0, 0)";      // h1 color in the print-only stylesheet the first test adds
 
 function serve(root, overrides = {}) {
     return new Promise((resolve) => {
@@ -77,10 +78,15 @@ async function typeAfter(page, marker, text) {
     await page.keyboard.insertText(text);
 }
 
-// Checks one page of the site in a frame: the shared stylesheet applied and the image loaded.
-async function checkSobre(frame) {
+// Checks one page of the site in a frame: the shared stylesheet applied, the print-only one only
+// when printing, and the image loaded.
+async function checkSobre(frame, page) {
     await frame.locator("h1", { hasText: "Sobre mim" }).waitFor();
-    assert.equal(await frame.locator("h1").evaluate((element) => getComputedStyle(element).color), BLUE);
+    const color = () => frame.locator("h1").evaluate((element) => getComputedStyle(element).color);
+    assert.equal(await color(), BLUE);
+    await page.emulateMedia({ media: "print" });
+    assert.equal(await color(), RED);
+    await page.emulateMedia({ media: "screen" });
     await frame.locator("img").evaluate((image) => image.complete || new Promise((resolve) => image.addEventListener("load", resolve, { once: true })));
     assert.ok(await frame.locator("img").evaluate((image) => image.naturalWidth > 0), "the image in paginas/sobre.html loaded");
 }
@@ -89,15 +95,24 @@ test("preview and the downloaded site agree on a page in a subfolder", async () 
     const { context, page, errors } = await openStudio();
     await createSite(page, "Meu Site");
 
-    // The template's second page is paginas/sobre.html with ../css/style.css; give it an image too.
+    // A print-only stylesheet, which must not change the page on screen.
+    await openInTree(page, "css");
+    await page.locator("#add-file").click();
+    await page.locator("#dialog input[type=text]").fill("print.css");
+    await page.locator("#dialog-confirm").click();
+    await page.keyboard.insertText("h1 { color: red; }");
+
+    // The template's second page is paginas/sobre.html with ../css/style.css; give it an image
+    // and the print stylesheet too.
     await openInTree(page, "sobre.html");
     await typeAfter(page, "<h1>Sobre mim</h1>", '\n    <img src="../imagens/bit.webp" alt="O Bit">');
+    await typeAfter(page, '<link rel="stylesheet" href="../css/style.css">', '\n    <link rel="stylesheet" href="../css/print.css" media="print">');
 
     // In the preview, start on the home page and follow its link.
     await page.locator("#page-select").selectOption("index.html");
     const preview = page.frameLocator("#preview");
     await preview.locator("a", { hasText: "Sobre mim" }).click();
-    await checkSobre(preview);
+    await checkSobre(preview, page);
     assert.equal(await page.locator("#page-select").inputValue(), "paginas/sobre.html");
 
     // Download, extract with a standard tool, and do the same on the real files.
@@ -106,16 +121,21 @@ test("preview and the downloaded site agree on a page in a subfolder", async () 
     const dir = mkdtempSync(join(tmpdir(), "estudio-"));
     await download.saveAs(join(dir, "site.zip"));
     execFileSync("unzip", ["-q", join(dir, "site.zip"), "-d", dir]);
-    for (const path of ["index.html", "css/style.css", "paginas/sobre.html", "imagens/bit.webp"]) {
+    for (const path of ["index.html", "css/style.css", "css/print.css", "paginas/sobre.html", "imagens/bit.webp"]) {
         assert.ok(existsSync(join(dir, "meu-site", path)), `${path} is in the ZIP`);
     }
+    // Opened straight from the folder, as Bit tells the student to do, and from a web server.
+    const live = await context.newPage();
+    await live.goto(pathToFileURL(join(dir, "meu-site", "index.html")).href);
+    await live.locator("a", { hasText: "Sobre mim" }).click();
+    await live.waitForURL(/paginas\/sobre\.html$/);
+    await checkSobre(live, live);
     const extracted = await serve(join(dir, "meu-site"));
     try {
-        const live = await context.newPage();
         await live.goto(`${extracted.url}/index.html`);
         await live.locator("a", { hasText: "Sobre mim" }).click();
         await live.waitForURL(/paginas\/sobre\.html$/);
-        await checkSobre(live);
+        await checkSobre(live, live);
     } finally {
         extracted.server.close();
     }
@@ -185,6 +205,72 @@ test("on a tablet: typing HTML and accents, switching files and undoing", async 
     // The result pane shows the new text.
     await page.locator(".pane-tabs [data-pane=result]").tap();
     await page.frameLocator("#preview").locator("p", { hasText: "Olá, ação e coração" }).waitFor();
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("a save the device refuses keeps the student on the site, with retry and download", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Sem Espaco");
+    await page.locator("#save-state", { hasText: "Salvo neste aparelho" }).waitFor();
+
+    // The device is full from now on.
+    await page.evaluate(() => {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (key.startsWith("encoder-studio:") && window.storageFull) throw new DOMException("full", "QuotaExceededError");
+            return original.call(this, key, value);
+        };
+        window.storageFull = true;
+    });
+    await openInTree(page, "index.html");
+    await typeAfter(page, "<p>Bem-vindo ao meu site!</p>", "\n    <p>Mudança importante</p>");
+    await page.locator("#save-problem:not([hidden])").waitFor();
+
+    // Going back does not leave the site or lose the change.
+    await page.locator("#back").click();
+    assert.ok(await page.locator("#workspace").isVisible(), "still in the editor");
+    assert.match(await editorText(page), /Mudança importante/);
+
+    // The download from the warning has the latest text.
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#save-download").click()]);
+    const dir = mkdtempSync(join(tmpdir(), "estudio-"));
+    await download.saveAs(join(dir, "site.zip"));
+    execFileSync("unzip", ["-q", join(dir, "site.zip"), "-d", dir]);
+    assert.match(readFileSync(join(dir, "sem-espaco", "index.html"), "utf8"), /Mudança importante/);
+
+    // Once there is room again, retrying saves and the student can leave.
+    await page.evaluate(() => { window.storageFull = false; });
+    await page.locator("#save-retry").click();
+    await page.locator("#save-problem").waitFor({ state: "hidden" });
+    await page.locator("#back").click();
+    await page.locator("#projects:not([hidden])").waitFor();
+    await page.locator(".project-open", { hasText: "Sem Espaco" }).click();
+    await openInTree(page, "index.html");
+    assert.match(await editorText(page), /Mudança importante/);
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("a file moves into a folder from its menu", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Mudanca");
+    await page.locator("#tree .tree-item", { hasText: /^index\.html$/ }).click();
+    await page.locator("#add-file").click();
+    await page.locator("#dialog input[type=text]").fill("extra.css");
+    await page.locator("#dialog-confirm").click();
+    await page.keyboard.insertText("p { color: green; }");
+
+    await page.locator("#tree .tree-row", { hasText: /^extra\.css/ }).locator(".tree-more").click();
+    await page.locator("#dialog select").selectOption("css");
+    await page.locator("#dialog-confirm").click();
+
+    const moved = page.locator("#tree .tree-item", { hasText: /^extra\.css$/ });
+    assert.match(await moved.getAttribute("style"), /--depth:\s*1/, "extra.css is one level down, inside css/");
+    assert.equal(await page.locator(".file-tab.is-active button").first().getAttribute("title"), "css/extra.css");
+    assert.match(await editorText(page), /color: green/);
 
     assert.deepEqual(errors, []);
     await context.close();

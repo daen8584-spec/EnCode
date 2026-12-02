@@ -89,7 +89,9 @@ All of them run on every push and pull request (`.github/workflows/test.yml`).
 Students build a small website: folders, `.html` and `.css` files, and images from a bundled set
 (`js/studio-images.js`), so nothing is uploaded. Each project is saved in `localStorage` under the
 signed-in student (`encoder-studio:{uid}:project:{id}`), so students sharing a tablet each see their
-own. The preview is a sandboxed `iframe`: project stylesheets are put inline, images point at their
+own. If the device refuses a save (storage full or turned off), the student stays on the site with
+**Tentar novamente** and **Baixar ZIP**, and the browser asks before the tab closes. The preview is a
+sandboxed `iframe`: project stylesheets are put inline (keeping their `media`), images point at their
 bundled files and links between pages switch the page shown. Paths resolve as on a real server, so a
 page in `paginas/` uses `../css/style.css` both in the preview and in the downloaded site. Only the
 preview's own small script may run there; students' scripts are blocked by its Content-Security-Policy.

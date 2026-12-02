@@ -57,12 +57,14 @@ export function previewDocument(project, pagePath, { origin, hash = "" }) {
     const doc = new DOMParser().parseFromString(page?.type === "file" ? page.text : "", "text/html");
 
     for (const link of doc.querySelectorAll("link[href]")) {
-        if (!/\bstylesheet\b/i.test(link.rel)) continue;
+        // Browsers apply "alternate stylesheet" links only when the visitor picks them, so they stay as they are.
+        if (!/\bstylesheet\b/i.test(link.rel) || /\balternate\b/i.test(link.rel)) continue;
         const target = resolve(pagePath, link.getAttribute("href"));
         const entry = target && project.entries[target.path];
         if (entry?.type !== "file" || extensionOf(target.path) !== "css") continue;
         const style = doc.createElement("style");
         style.dataset.studioFile = target.path;
+        if (link.media) style.media = link.media; // a print-only stylesheet stays print-only
         style.textContent = inlineCss(entry.text, target.path, new Set([target.path]));
         link.replaceWith(style);
     }

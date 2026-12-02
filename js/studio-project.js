@@ -23,7 +23,7 @@ const join = (folder, name) => folder ? `${folder}/${name}` : name;
 
 // Turns what a student typed into a name that works in a URL: "Sobre Mim.HTML" -> "sobre-mim.html".
 export function cleanName(typed) {
-    return typed.normalize("NFD").replace(/[̀-ͯ]/g, "")
+    return typed.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
         .toLowerCase().trim()
         .replace(/\s+/g, "-")
         .replace(/[^a-z0-9._-]/g, "")
@@ -103,22 +103,32 @@ export function setText(project, path, text) {
 
 const inside = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 
-// Renames a file or folder in place. A folder takes everything inside it along.
-export function rename(project, path, name) {
+// Moves a file or folder into `folder` ("" is the project's top level), with a new name if given.
+// A folder takes everything inside it along. Returns the new path.
+export function moveTo(project, path, folder, name = nameOf(path)) {
     const entry = project.entries[path];
     if (!entry) throw new ProjectError(`"${path}" não existe.`);
+    if (!isFolder(project, folder)) throw new ProjectError(`A pasta "${folder}" não existe.`);
+    if (entry.type === "folder" && inside(folder, path)) throw new ProjectError("Uma pasta não pode entrar nela mesma.");
     if (entry.type === "image") {
         if (extensionOf(name) !== extensionOf(path)) name = `${name.replace(/\.[a-z0-9]*$/, "")}.${extensionOf(path)}`;
         if (!PART.test(name)) throw new ProjectError("Use só letras sem acento, números, - e _ no nome.");
     } else checkName(name, entry.type);
-    const target = join(folderOf(path), name);
+    const target = join(folder, name);
     if (target === path) return path;
-    if (has(project, target)) throw new ProjectError(`Já existe "${name}" aqui.`);
+    if (has(project, target)) throw new ProjectError(`Já existe "${name}" em ${folder ? `${folder}/` : "Arquivos"}.`);
     project.entries = Object.fromEntries(Object.entries(project.entries).map(([key, value]) =>
         [inside(key, path) ? target + key.slice(path.length) : key, value]));
     touch(project);
     return target;
 }
+
+export const rename = (project, path, name) => moveTo(project, path, folderOf(path), name);
+
+// Every folder `path` could move into: all of them, except itself and the folders inside it.
+export const foldersFor = (project, path) => ["", ...Object.keys(project.entries)
+    .filter((key) => isFolder(project, key) && !inside(key, path))
+    .sort()];
 
 export function remove(project, path) {
     if (!has(project, path)) return project;
