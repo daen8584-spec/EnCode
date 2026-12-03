@@ -2,6 +2,7 @@ rules_version = '2';
 
 // Each student has one document, users/{uid}, that only they can read and write.
 // Anything not matched below is closed.
+// Published by .github/workflows/deploy.yml after the rules tests pass (README, "Deploying").
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{userId} {
