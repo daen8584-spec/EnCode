@@ -253,3 +253,51 @@ test("deleting while a save is on its way still deletes", async () => {
     assert.equal((await cloud(id)).deleted, true);
     assert.equal(b.store.get(id), null);
 });
+
+const markDeleted = (tablet, id) => {
+    const project = tablet.store.get(id);
+    tablet.store.put({ ...project, sync: { ...project.sync, deleted: true } });
+};
+
+test("save, reply lost, then delete: the account ends with a tombstone and the other tablet drops it", async () => {
+    const { a, b, id } = await shared();
+    b.edit(id, "index.html", "<h1>Salvo antes de apagar</h1>");
+    await assert.rejects(b.sync(id, { afterCommit: crash }));
+    b.store = deviceStore(b.storage, ANA);
+    markDeleted(b, id);
+
+    b.store = deviceStore(b.storage, ANA); // reopened again
+    await b.syncAll();
+    assert.equal((await cloud(id)).deleted, true, "the delete reached the account");
+    assert.equal(b.store.get(id), null);
+    await a.syncAll();
+    assert.deepEqual(a.names(), []);
+});
+
+test("save, reply lost, then a newer edit elsewhere, then delete: the newer edit wins", async () => {
+    const { a, b, id } = await shared();
+    b.edit(id, "index.html", "<h1>B salvou</h1>");
+    await assert.rejects(b.sync(id, { afterCommit: crash }));
+    await a.syncAll();
+    a.edit(id, "index.html", "<h1>A mudou depois</h1>");
+    await a.sync(id);
+
+    b.store = deviceStore(b.storage, ANA);
+    markDeleted(b, id);
+    const [result] = await b.syncAll();
+    assert.match(result.notice, /mudou em outro aparelho antes de ser apagado/);
+    assert.equal(b.text(id, "index.html"), "<h1>A mudou depois</h1>");
+    assert.notEqual((await cloud(id)).deleted, true);
+});
+
+test("a project over the size limit can still be deleted from the account", async () => {
+    const { a, b, id } = await shared();
+    b.edit(id, "index.html", "x".repeat(210_000));
+    assert.equal((await b.sync(id)).status, "paused");
+    markDeleted(b, id);
+    await b.syncAll();
+    assert.equal((await cloud(id)).deleted, true);
+    assert.equal(b.store.get(id), null);
+    await a.syncAll();
+    assert.deepEqual(a.names(), []);
+});

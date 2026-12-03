@@ -152,6 +152,8 @@ test("a site deleted on one tablet disappears from the other after a reload", as
 
     await a.page.locator("#to-projects").click();
     await a.page.locator(".project-card", { hasText: "Para Apagar" }).locator(".tool").click();
+    assert.equal(await a.page.locator("#dialog-text").textContent(),
+        "Este site será apagado da sua conta e dos seus outros aparelhos quando houver conexão.");
     await a.page.locator("#dialog-confirm").click();
     assert.deepEqual(await projectNames(a.page), []);
     await a.page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes(":project:")), null, { timeout: 15000 });

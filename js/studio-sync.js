@@ -6,9 +6,9 @@
 //   synced     project.version at that revision (null: never sent)
 //   deleted    deleted on this device, the account not told yet
 //   pending    the save or delete being sent: { kind, base, attempts, copyId }, recorded before
-//              anything is sent. Each attempt is { writeId, version }: the version of the project it
-//              sent. After a reload, an attempt found in the account is known to have landed, and only
-//              the version it sent counts as saved.
+//              anything is sent. Each attempt is { writeId, kind, version }: what it asked for and the
+//              version of the project it sent. After a reload, an attempt found in the account is
+//              known to have landed, and only what it sent counts as done.
 //
 // In the account, users/{uid}/projects/{id} is live ({ name, entries, revision, writes, ... }) or a
 // tombstone ({ deleted: true, revision, writes, ... }). `writes` keeps the ids of the last saves,
@@ -49,7 +49,7 @@ export function prepare(project, newId = () => crypto.randomUUID()) {
                 kind: sync.deleted ? "delete" : "save",
                 base: sync.revision,
                 copyId: sync.pending?.copyId ?? newId(),
-                attempts: [...earlier, { writeId: newId(), version: versionOf(project) }].slice(-MAX_WRITES)
+                attempts: [...earlier, { writeId: newId(), kind: sync.deleted ? "delete" : "save", version: versionOf(project) }].slice(-MAX_WRITES)
             }
         }
     };
@@ -84,10 +84,14 @@ export function commit({ doc, runTransaction, serverTimestamp }, db, uid, projec
         const cloud = snapshot.exists() ? plain(snapshot.data()) : null;
         // An earlier attempt landed: the newest one found is what the account has from this device.
         const landed = [...pending.attempts].reverse().find((earlier) => cloud?.writes.includes(earlier.writeId));
-        if (landed) return { outcome: "landed", cloud, ...landed };
+        // A save that landed does not finish a delete asked for since: the delete still has to be
+        // written, on top of that save if nobody else wrote after it.
+        const saveBeforeDelete = landed && pending.kind === "delete" && landed.kind !== "delete" && !cloud.deleted;
+        if (landed && !saveBeforeDelete) return { outcome: "landed", cloud, ...landed };
         if (cloud?.deleted) return { outcome: "tombstone", cloud };
         const revision = cloud?.revision ?? 0;
-        if (cloud && revision !== pending.base) return { outcome: "conflict", cloud };
+        const base = saveBeforeDelete && cloud.writes.at(-1) === landed.writeId ? revision : pending.base;
+        if (cloud && revision !== base) return { outcome: "conflict", cloud };
         const writes = [...(cloud?.writes ?? []), attempt.writeId].slice(-MAX_WRITES);
         if (pending.kind === "delete") {
             if (!cloud) return { outcome: "deleted" };
@@ -170,7 +174,8 @@ export async function fetchProjects({ collection, getDocs }, db, uid) {
 export async function syncProject(fs, db, uid, store, id, { cloud, newId, now = () => Date.now(), afterCommit } = {}) {
     const current = store.get(id);
     if (!current) return { status: "gone" };
-    if (tooBigToSync(current)) return { status: "paused" };
+    // The size limit is for what the account keeps; a delete sends no files, so it always goes.
+    if (tooBigToSync(current) && !syncOf(current).deleted) return { status: "paused" };
 
     if (isClean(current)) {
         if (cloud === undefined) return { status: "synced" };

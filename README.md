@@ -126,7 +126,9 @@ opens on any device. The status line says "Salvo neste aparelho" until the accou
 - **Deleting.** A deleted project becomes a tombstone, so other devices drop their copy; its id is
   never used again. Edits made elsewhere to a project deleted meanwhile become a conflict copy. A
   delete queued offline on a project that changed elsewhere does not delete the newer version: Bit
-  says so, and the student can delete it again.
+  says so, and the student can delete it again. A delete is done only when the account holds the
+  tombstone: an earlier save that landed without a reply does not count, and the size limit never
+  holds a delete back.
 - **Size.** Estúdio keeps a project in the account up to 200 KB. The rules cap the number of files,
   not the bytes, so this limit is Estúdio's own: a bigger project stays editable and downloadable on
   the device, and Bit explains why it is not in the account.

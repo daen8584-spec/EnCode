@@ -134,10 +134,18 @@ function renderProjectList() {
 }
 
 async function confirmDeleteProject(item) {
-    const ok = await ask({ title: `Excluir "${item.name}"?`, text: "O site e todos os arquivos dele serão apagados deste aparelho.", confirm: "Excluir", danger: true });
-    if (!ok) return;
     const stored = loadProject(localStorage, uid, item.id);
     const sync = stored && syncOf(stored);
+    const inAccount = sync && (sync.revision > 0 || sync.pending);
+    const ok = await ask({
+        title: `Excluir "${item.name}"?`,
+        text: inAccount
+            ? "Este site será apagado da sua conta e dos seus outros aparelhos quando houver conexão."
+            : "O site e todos os arquivos dele serão apagados deste aparelho.",
+        confirm: "Excluir",
+        danger: true
+    });
+    if (!ok) return;
     if (!stored || (!sync.revision && !sync.pending)) deleteProject(localStorage, uid, item.id); // never reached the account
     else {
         // Hidden here at once; the account is told when it can be, so other devices drop it too.
