@@ -1,4 +1,5 @@
-// The images students can add to a project. They come with EnCoder, so nothing is uploaded.
+// The pictures that come with EnCoder, offered by Adicionar imagem. Students can also bring their own
+// from the device (estudio.js, importFiles).
 export const IMAGES = [
     { name: "bit.webp", label: "Bit", asset: "assets/mascot.webp" },
     { name: "cabana.png", label: "Cabana", asset: "assets/art/cabin_red_d.png" },

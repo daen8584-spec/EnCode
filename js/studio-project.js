@@ -131,7 +131,7 @@ export const imageSource = (entry, origin) => entry.data ?? `${origin}/${entry.a
 // Room left in the project, in the bytes `sizeOf` counts.
 export const bytesLeft = (project) => MAX_PROJECT_BYTES - sizeOf(project);
 
-// Images come from the bundled set; the name keeps the image's own extension.
+// A picture from the bundled set; the name keeps the picture's own extension.
 export function addImage(project, folder, name, asset) {
     const extension = extensionOf(asset);
     const file = extensionOf(name) === extension ? name : `${name.replace(/\.[a-z0-9]*$/, "")}.${extension}`;

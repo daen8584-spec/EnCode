@@ -198,15 +198,6 @@
     color: transparent;
 }
 
-.visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-
 @keyframes breathe {
     50% { transform: translateY(-4px) scale(1.012, 0.994); }
 }

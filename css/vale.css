@@ -232,7 +232,6 @@ Pixel scenery is drawn by js/vale.js; this file sets its colours and lays the pa
     height: 22px;
     background: radial-gradient(ellipse 5px 7px at 30% 30%, var(--ice-edge) 98%, transparent) 0 0 / 34px 22px repeat-x,
                 radial-gradient(ellipse 5px 7px at 70% 75%, var(--ice-edge) 98%, transparent) 0 0 / 34px 22px repeat-x;
-    -webkit-mask: linear-gradient(90deg, #000 60%, transparent);
     mask: linear-gradient(90deg, #000 60%, transparent);
 }
 .lost-sign {
@@ -827,7 +826,8 @@ body.guide { background: var(--ground-page); color: var(--text); }
 .swatch code { font: 500 13px/1.4 var(--mono); color: var(--muted); }
 .type-row { display: grid; grid-template-columns: 240px 1fr; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 2px solid var(--line-soft); }
 .type-name { color: var(--muted); font-size: 14px; }
-.type-display { margin: 0; font: 400 48px/1 var(--display); }
+.type-brand { margin: 0; font: 400 48px/1 "Jersey 10", var(--display); }
+.type-display { margin: 0; font: 800 40px/1.1 var(--display); }
 .type-body { margin: 0; font-size: 18px; }
 .type-mono { margin: 0; font: 500 20px/1.4 var(--mono); }
 .guide-options { max-width: 520px; }

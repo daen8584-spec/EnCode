@@ -43,3 +43,13 @@ test("Bit says what each aula taught when it ends", async () => {
         assert.match(lesson.learned ?? "", /^Você .{10,70}!$/, `${lesson.id} needs a "learned" line`);
     }
 });
+
+test("newer Python syntax is named as such, not taken for a typo", async () => {
+    const { explainError } = await import("../js/python.js");
+    const syntax = "SyntaxError: bad input on line 1";
+    assert.match(explainError(syntax, "match comando:"), /match e case/);
+    assert.match(explainError(syntax, "if (n := 5) > 3:"), /:=/);
+    assert.match(explainError(syntax, 'print(f"{nome=}")'), /\{nome=\}/);
+    assert.match(explainError(syntax, "print('oi'"), /Erro de sintaxe/, "an ordinary mistake keeps the usual hint");
+    assert.match(explainError("AttributeError: 'str' object has no attribute 'removeprefix' on line 1"), /^Texto \(str\) não tem 'removeprefix'/);
+});

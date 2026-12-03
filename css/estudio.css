@@ -93,15 +93,6 @@ body.studio {
     }
 }
 
-.studio .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-}
-
 .studio svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .studio button, .studio input, .studio select { font-family: inherit; }
 .studio .muted { color: var(--st-muted); }
@@ -565,7 +556,8 @@ body.files-collapsed .files-rail { display: flex; }
     text-align: center;
 }
 
-.image-view img { max-width: min(320px, 100%); max-height: 50vh; margin: 0 auto; image-rendering: pixelated; }
+.image-view img { max-width: min(320px, 100%); max-height: 50vh; margin: 0 auto; }
+.image-view.is-pixel-art img { image-rendering: pixelated; } /* the bundled sprites; photos stay smooth */
 
 .symbols {
     display: flex;

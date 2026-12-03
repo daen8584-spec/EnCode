@@ -1,4 +1,5 @@
-# Checks the lesson content and the Firestore security rules on every push and pull request.
+# Every test on every push and pull request: lesson logic and content, Estúdio Web, the walk through
+# the whole site, the Firestore rules and syncing between devices.
 name: Tests
 
 on:
@@ -15,11 +16,11 @@ jobs:
   content:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: tests/package-lock.json
 
@@ -28,20 +29,21 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:content
       - run: npm run test:studio
+      - run: npm run test:tour
 
   rules:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: tests/package-lock.json
 
       # The Firestore emulator runs on Java.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21

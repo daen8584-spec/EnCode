@@ -72,11 +72,14 @@ npx playwright install chromium   # once
 npm run test:units                # lesson logic, in Node
 npm run test:content              # lesson content, in a headless browser
 npm run test:studio               # Estúdio Web, in a headless browser (desktop and tablet)
+npm run test:tour                 # a walk through the whole site on a phone, a tablet and a laptop; screenshots in tour-shots/
 npm run test:rules                # Firestore rules and the save and sync code, on the emulator (needs Java 21)
 npm run test:sync                 # two tablets syncing Estúdio projects, in a browser, on the emulator
 ```
 
 All of them run on every push and pull request (`.github/workflows/test.yml`).
+`TOUR_URL=https://<branch>.encode-2db.pages.dev npm run test:tour` walks a published preview instead, with a
+stand-in account kept in the browser.
 
 ## Deploying
 
@@ -88,12 +91,14 @@ All of them run on every push and pull request (`.github/workflows/test.yml`).
 ## Estúdio Web
 
 Students build a small website or Python program: folders, `.html`, `.css` and `.py` files, and
-images from a bundled set (`js/studio-images.js`), so nothing is uploaded. Each project is saved in `localStorage` under the
+images, either from a bundled set (`js/studio-images.js`) or brought from the device with the upload button in
+**Arquivos** (or dropped on it), where a picture that does not fit in the project's room is redrawn smaller.
+Arquivos shows how much of the 200 KB is used. Each project is saved in `localStorage` under the
 signed-in student (`encoder-studio:{uid}:project:{id}`), so students sharing a tablet each see their
 own. If the device refuses a save (storage full or turned off), the student stays on the site with
 **Tentar novamente** and **Baixar ZIP**, and the browser asks before the tab closes. The preview is a
 sandboxed `iframe`: project stylesheets are put inline (keeping their `media`), images point at their
-bundled files and links between pages switch the page shown. Paths resolve as on a real server, so a
+bundled files or carry their own data, and links between pages switch the page shown. Paths resolve as on a real server, so a
 page in `paginas/` uses `../css/style.css` both in the preview and in the downloaded site. Only the
 preview's own small script may run there; students' scripts are blocked by its Content-Security-Policy.
 **Baixar** downloads the project as a ZIP.
@@ -102,7 +107,8 @@ Opening a `.py` file turns the result pane into a console, and **Executar** runs
 same Skulpt runner as the lessons (`js/python.js`), including `input()` and the time limit. A file can
 `import` the project's other `.py` files beside it, and each run imports them fresh, so an edit shows
 up on the next run. Project code runs exactly as written (`normalize: false`), the same text that is
-in the ZIP, so it prints the same as with Python 3 on a computer.
+in the ZIP. Skulpt follows Python 3.7: what the aulas teach prints the same as on a computer, while newer
+syntax (`match`/`case`, `:=`, `f"{x=}"`) gets a message saying so instead of a generic syntax error.
 
 ### Saving to the account
 

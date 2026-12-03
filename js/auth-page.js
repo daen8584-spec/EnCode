@@ -3,11 +3,10 @@ import { auth, onAuthStateChanged } from "./firebase.js";
 import { toast } from "./dom.js";
 import { createMascot } from "./mascot.js";
 
+// Length is the only rule, and the only one the form enforces: mixing in capitals, digits and symbols
+// makes passwords harder for children to remember without making them much harder to guess.
 const PASSWORD_RULES = {
-    length: /.{8,}/,
-    case: /(?=.*[a-z])(?=.*[A-Z])/,
-    number: /\d/,
-    symbol: /[^A-Za-z0-9]/
+    length: /.{8,}/
 };
 
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';

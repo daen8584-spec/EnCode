@@ -30,11 +30,26 @@ const ERROR_HINTS = [
         if (BUILTINS.has(lower) && name !== lower) return `Python diferencia maiúsculas de minúsculas. Escreva ${lower} com letras minúsculas.`;
         return `'${name}' não foi definido. Se é um texto, coloque entre aspas: "${name}".`;
     }],
+    [/AttributeError: '(\w+)' object has no attribute '(\w+)'/, ([, type, name]) =>
+        `${TYPE_NAMES[type] ?? `'${type}'`} não tem '${name}'. Confira o nome, ou se ele existe nesta versão do Python.`],
     [/SyntaxError/, () => "Erro de sintaxe. Verifique parênteses, aspas e dois pontos."]
 ];
 
-export function explainError(raw) {
+const TYPE_NAMES = { str: "Texto (str)", int: "Número inteiro (int)", float: "Número decimal (float)", list: "Lista (list)", dict: "Dicionário (dict)" };
+
+// The browser's Python (Skulpt) follows Python 3.7, so newer syntax a student may copy from a
+// tutorial is a syntax error here. Said plainly, so it is not taken for a typo.
+const NEWER_SYNTAX = [
+    [/^\s*(match|case)\b.*:\s*$/, "O Python do EnCoder ainda não conhece match e case. Use if, elif e else."],
+    [/:=/, "O Python do EnCoder ainda não conhece :=. Guarde o valor numa variável antes, numa linha só para isso."],
+    [/\{[^{}]*=\s*(![rsa])?\s*(:[^{}]*)?\}/, "O Python do EnCoder ainda não aceita {nome=} nas f-strings. Escreva f\"nome={nome}\"."]
+];
+
+// `source` is the line the error points at, when known.
+export function explainError(raw, source = "") {
     const line = raw.match(/on line (\d+)/)?.[1];
+    const newer = /SyntaxError/.test(raw) && NEWER_SYNTAX.find(([pattern]) => pattern.test(source));
+    if (newer) return line ? `${newer[1]} (linha ${line})` : newer[1];
     for (const [pattern, explain] of ERROR_HINTS) {
         const match = raw.match(pattern);
         if (match) return line ? `${explain(match)} (linha ${line})` : explain(match);
@@ -123,6 +138,9 @@ export async function runPython(code, { input = () => "", onOutput, files, entry
         return { output };
     } catch (error) {
         if (error instanceof StoppedError || signal?.aborted) return { output, stopped: true };
-        return { output, error: explainError(String(error)), location: locate(error) };
+        const location = locate(error);
+        const text = location ? files[location.file] : code;
+        const lineNumber = location?.line ?? Number(String(error).match(/on line (\d+)/)?.[1]);
+        return { output, error: explainError(String(error), text.split("\n")[(lineNumber || 0) - 1] ?? ""), location };
     }
 }

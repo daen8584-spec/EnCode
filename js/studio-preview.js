@@ -1,5 +1,5 @@
 // Builds the document shown in Estúdio Web's preview for one page of a project.
-// Stylesheets from the project are put inline, images point at their bundled files, and links
+// Stylesheets from the project are put inline, images point at their bundled files or carry their own data, and links
 // between pages are reported to the editor, which then shows that page. Paths resolve the way they
 // do on a real server, so what works here works in the downloaded site too.
 import { extensionOf, imageSource, resolve } from "./studio-project.js";

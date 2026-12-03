@@ -584,6 +584,7 @@ function showActive() {
         showPosition();
     } else if (entry?.type === "image") {
         $("image-view-img").src = imageSource(entry, location.origin);
+        ui.imageView.classList.toggle("is-pixel-art", Boolean(entry.asset));
         $("image-view-caption").textContent = activePath;
     }
     renderFiles();
@@ -998,7 +999,7 @@ function setDevice(size) {
     deviceSize = size;
     document.body.dataset.device = size;
     for (const button of document.querySelectorAll(".device-sizes [data-size]")) button.ariaChecked = String(button.dataset.size === size);
-    try { localStorage.setItem("estudio:device", size); } catch { /* the choice is only for this visit */ }
+    try { localStorage.setItem("encoder-studio:device", size); } catch { /* the choice is only for this visit */ }
     fitPreview();
 }
 
@@ -1010,7 +1011,7 @@ function setFilesCollapsed(folded) {
     document.body.classList.toggle("files-collapsed", folded);
     $("collapse-files").ariaExpanded = String(!folded);
     $("expand-files").hidden = !folded;
-    try { localStorage.setItem("estudio:files-collapsed", folded ? "1" : ""); } catch { /* only for this visit */ }
+    try { localStorage.setItem("encoder-studio:files-collapsed", folded ? "1" : ""); } catch { /* only for this visit */ }
 }
 
 // ---------- layout on small screens ----------
@@ -1024,11 +1025,11 @@ function showPane(pane) {
 // ---------- Bit ----------
 
 const TIPS = [
-    "Toque em um arquivo à esquerda para abrir. O resultado aparece em Resultado.",
+    "Toque em um arquivo em Arquivos para abrir. O resultado aparece em Resultado.",
     "Para ligar o CSS a uma página, coloque <link rel=\"stylesheet\" href=\"css/style.css\"> dentro do <head>.",
     "Numa página dentro de uma pasta, use ../ para voltar uma pasta. Por exemplo: ../css/style.css",
     "Links entre páginas funcionam no Resultado. Experimente clicar em um!",
-    "Tudo fica salvo neste aparelho. Toque em Baixar para levar o site para qualquer computador.",
+    "Seu site fica salvo na sua conta e abre em qualquer aparelho. Toque em Baixar para levar os arquivos para um computador.",
     "Em Python, um arquivo pode usar outro: em main.py, escreva import jogo para usar as funções de jogo.py.",
     "O botão Executar roda o arquivo .py que você abriu por último. Para rodar o programa todo, abra o main.py."
 ];
@@ -1314,8 +1315,8 @@ $("project-name").addEventListener("click", async () => {
 });
 
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
-setDevice(DEVICE_WIDTHS.includes(stored("estudio:device")) ? stored("estudio:device") : "1280");
-setFilesCollapsed(stored("estudio:files-collapsed") === "1");
+setDevice(DEVICE_WIDTHS.includes(stored("encoder-studio:device")) ? stored("encoder-studio:device") : "1280");
+setFilesCollapsed(stored("encoder-studio:files-collapsed") === "1");
 document.body.classList.remove("is-loading");
 const fromHash = location.hash.slice(1);
 if (fromHash && listProjects(localStorage, uid).some((item) => item.id === fromHash)) openProject(fromHash);
