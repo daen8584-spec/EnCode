@@ -3,12 +3,12 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-    <meta name="theme-color" content="#f3f6fc">
+    <meta name="theme-color" content="#f3f5fa">
     <title>Estúdio Web | EnCoder</title>
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Lexend:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Lexend:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="css/base.css">
     <link rel="stylesheet" href="css/mascot.css">
     <link rel="stylesheet" href="css/clean.css">
@@ -17,20 +17,24 @@
 </head>
 <body class="studio is-loading">
     <header class="studio-bar">
-        <a class="icon-button" id="back" href="dashboard.html" aria-label="Voltar ao painel" title="Voltar ao painel">
+        <a class="st-icon" id="back" href="dashboard.html" aria-label="Voltar ao painel" title="Voltar">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
         </a>
-        <span class="studio-brand">Estúdio Web</span>
-        <div class="studio-project" id="project-head" hidden>
-            <button class="studio-name" id="project-name" type="button" title="Renomear projeto"></button>
-            <span class="save-state" id="save-state" role="status"></span>
+        <div class="studio-crumbs">
+            <span class="studio-brand">Estúdio Web</span>
+            <div class="studio-project" id="project-head" hidden>
+                <span class="crumb-sep" aria-hidden="true">/</span>
+                <button class="studio-name" id="project-name" type="button" title="Renomear site"></button>
+                <span class="save-state" id="save-state" role="status"></span>
+            </div>
         </div>
         <div class="studio-actions" id="project-actions" hidden>
-            <button class="button is-ghost is-small bit-open" id="bit-open" type="button" aria-controls="bit-panel" aria-expanded="false">
+            <button class="st-button is-quiet" id="to-projects" type="button">Meus sites</button>
+            <button class="bit-open" id="bit-open" type="button" aria-controls="bit-panel" aria-expanded="false">
+                <span class="bit-face" aria-hidden="true"><img src="assets/mascot.webp" alt=""></span>
                 Bit<span class="bit-count" id="bit-count-bar" hidden></span>
             </button>
-            <button class="button is-ghost is-small" id="to-projects" type="button">Meus sites</button>
-            <button class="button is-small" id="download" type="button">
+            <button class="st-button is-primary" id="download" type="button">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>Baixar
             </button>
         </div>
@@ -41,9 +45,11 @@
             <div class="projects-head">
                 <div>
                     <h1>Meus sites</h1>
-                    <p class="muted">Crie páginas com HTML e CSS e baixe o site pronto.</p>
+                    <p class="muted">Crie páginas com HTML e CSS, ou programas em Python, e baixe tudo pronto.</p>
                 </div>
-                <button class="button" id="new-project" type="button">Novo site</button>
+                <button class="st-button is-primary is-large" id="new-project" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Novo site
+                </button>
             </div>
             <ul class="project-list" id="project-list"></ul>
             <p class="muted project-empty" id="project-empty" hidden>Você ainda não tem sites. Que tal criar o primeiro?</p>
@@ -52,64 +58,108 @@
         <section class="workspace" id="workspace" hidden>
             <div class="save-problem" id="save-problem" role="alert" hidden>
                 <span>Suas últimas mudanças não foram salvas neste aparelho.</span>
-                <button class="button is-small" id="save-retry" type="button">Tentar novamente</button>
-                <button class="button is-ghost is-small" id="save-download" type="button">Baixar ZIP</button>
-            </div>
-            <div class="pane-tabs" role="tablist" aria-label="Partes do estúdio">
-                <button role="tab" type="button" data-pane="files" aria-selected="false">Arquivos</button>
-                <button role="tab" type="button" data-pane="code" aria-selected="true">Código</button>
-                <button role="tab" type="button" data-pane="result" aria-selected="false">Resultado</button>
+                <button class="st-button is-primary" id="save-retry" type="button">Tentar novamente</button>
+                <button class="st-button" id="save-download" type="button">Baixar ZIP</button>
             </div>
 
-            <aside class="pane pane-files" id="pane-files" aria-label="Arquivos">
-                <div class="pane-head">
-                    <span>Arquivos</span>
-                    <div class="pane-tools">
-                        <button class="tool" id="add-file" type="button" title="Novo arquivo" aria-label="Novo arquivo">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg>
-                        </button>
-                        <button class="tool" id="add-folder" type="button" title="Nova pasta" aria-label="Nova pasta">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3zM12 11v6M9 14h6"/></svg>
-                        </button>
-                        <button class="tool" id="add-image" type="button" title="Adicionar imagem" aria-label="Adicionar imagem">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/><circle cx="15" cy="9" r="1.5"/></svg>
+            <div class="pane-tabs" role="tablist" aria-label="Partes do estúdio">
+                <button role="tab" type="button" data-pane="files" aria-selected="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10l-2 10H3z"/></svg>Arquivos
+                </button>
+                <button role="tab" type="button" data-pane="code" aria-selected="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>Código
+                </button>
+                <button role="tab" type="button" data-pane="result" aria-selected="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H4zM9 21h6M12 17v4"/></svg>Resultado
+                </button>
+            </div>
+
+            <div class="panes">
+                <aside class="pane pane-files" id="pane-files" aria-label="Arquivos">
+                    <div class="pane-head">
+                        <span class="pane-title">Arquivos</span>
+                        <div class="pane-tools">
+                            <button class="st-icon" id="add-file" type="button" title="Novo arquivo" aria-label="Novo arquivo">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg>
+                            </button>
+                            <button class="st-icon" id="add-folder" type="button" title="Nova pasta" aria-label="Nova pasta">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3zM12 11v6M9 14h6"/></svg>
+                            </button>
+                            <button class="st-icon" id="add-image" type="button" title="Adicionar imagem" aria-label="Adicionar imagem">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/><circle cx="15" cy="9" r="1.5"/></svg>
+                            </button>
+                            <button class="st-icon collapse-files" id="collapse-files" type="button" title="Recolher arquivos" aria-label="Recolher arquivos" aria-expanded="true">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16M15 10l-2 2 2 2"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <ul class="tree" id="tree" role="tree" aria-label="Arquivos do projeto"></ul>
+                    <button class="files-rail" id="expand-files" type="button" title="Mostrar arquivos" aria-label="Mostrar arquivos" hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10l-2 10H3z"/></svg>
+                        <span>Arquivos</span>
+                    </button>
+                </aside>
+
+                <section class="pane pane-code" id="pane-code" aria-label="Código">
+                    <div class="file-tabs" id="file-tabs" role="tablist" aria-label="Arquivos abertos"></div>
+                    <div class="editor-host" id="editor"></div>
+                    <figure class="image-view" id="image-view" hidden>
+                        <img id="image-view-img" alt="">
+                        <figcaption id="image-view-caption"></figcaption>
+                    </figure>
+                    <p class="no-file" id="no-file" hidden>Escolha um arquivo para editar.</p>
+                    <div class="symbols" id="symbols" aria-label="Símbolos"></div>
+                    <div class="status-bar" id="status-bar" aria-live="off">
+                        <span id="status-position"></span>
+                        <span id="status-language"></span>
+                        <span class="status-spacer"></span>
+                        <button type="button" id="status-problems" class="status-problems"></button>
+                    </div>
+                </section>
+
+                <section class="pane pane-result" id="pane-result" aria-label="Resultado">
+                    <div class="pane-head" id="page-head">
+                        <span class="pane-title">Resultado</span>
+                        <label class="page-pick"><span class="visually-hidden">Página</span>
+                            <select id="page-select"></select>
+                        </label>
+                        <span class="pane-spacer"></span>
+                        <div class="device-sizes" role="radiogroup" aria-label="Tamanho da tela">
+                            <button type="button" role="radio" data-size="full" aria-checked="true" title="Computador" aria-label="Computador">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>
+                            </button>
+                            <button type="button" role="radio" data-size="768" aria-checked="false" title="Tablet" aria-label="Tablet">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM11 18h2"/></svg>
+                            </button>
+                            <button type="button" role="radio" data-size="375" aria-checked="false" title="Celular" aria-label="Celular">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v18H8zM11 18h2"/></svg>
+                            </button>
+                        </div>
+                        <button class="st-icon" id="reload" type="button" title="Recarregar" aria-label="Recarregar">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
                         </button>
                     </div>
-                </div>
-                <ul class="tree" id="tree" role="tree" aria-label="Arquivos do projeto"></ul>
-            </aside>
+                    <div class="preview-stage" id="preview-stage">
+                        <div class="preview-frame" id="preview-frame">
+                            <div class="preview-address" id="preview-address"></div>
+                            <div class="preview-viewport" id="preview-viewport">
+                                <iframe class="preview" id="preview" sandbox="allow-scripts" title="Resultado do site"></iframe>
+                            </div>
+                        </div>
+                    </div>
 
-            <section class="pane pane-code" id="pane-code" aria-label="Código">
-                <div class="file-tabs" id="file-tabs" role="tablist" aria-label="Arquivos abertos"></div>
-                <div class="editor-host" id="editor"></div>
-                <figure class="image-view" id="image-view" hidden>
-                    <img id="image-view-img" alt="">
-                    <figcaption id="image-view-caption"></figcaption>
-                </figure>
-                <p class="no-file muted" id="no-file" hidden>Escolha um arquivo para editar.</p>
-                <div class="symbols" id="symbols" aria-label="Símbolos"></div>
-            </section>
-
-            <section class="pane pane-result" id="pane-result" aria-label="Resultado">
-                <div class="pane-head" id="page-head">
-                    <label class="page-pick">Página
-                        <select id="page-select"></select>
-                    </label>
-                    <button class="tool" id="reload" type="button" title="Recarregar" aria-label="Recarregar">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
-                    </button>
-                </div>
-                <iframe class="preview" id="preview" sandbox="allow-scripts" title="Resultado do site"></iframe>
-
-                <div class="pane-head console-head" id="console-head" hidden>
-                    <button class="button is-success is-small" id="run" type="button">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span id="run-label">Executar</span>
-                    </button>
-                    <button class="button is-danger is-small" id="stop" type="button" hidden>Parar</button>
-                    <button class="button is-ghost is-small" id="clear-console" type="button">Limpar</button>
-                </div>
-                <pre class="studio-console" id="console" aria-live="polite" hidden></pre>
-            </section>
+                    <div class="pane-head console-head" id="console-head" hidden>
+                        <span class="pane-title">Console</span>
+                        <button class="st-button is-primary" id="run" type="button">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg><span id="run-label">Executar</span>
+                        </button>
+                        <button class="st-button is-danger" id="stop" type="button" hidden>Parar</button>
+                        <span class="pane-spacer"></span>
+                        <button class="st-button is-quiet" id="clear-console" type="button">Limpar</button>
+                    </div>
+                    <pre class="studio-console" id="console" aria-live="polite" hidden></pre>
+                </section>
+            </div>
         </section>
     </main>
 
@@ -119,19 +169,25 @@
 
     <aside class="bit-panel" id="bit-panel" aria-label="Ajuda do Bit" hidden>
         <div class="bit-panel-head">
-            <h2>Bit</h2>
-            <button class="tool" id="bit-close" type="button" aria-label="Fechar" title="Fechar">
+            <span class="bit-portrait" aria-hidden="true"><img src="assets/mascot.webp" alt=""></span>
+            <div class="bit-title">
+                <h2>Bit</h2>
+                <p>Seu ajudante no Estúdio</p>
+            </div>
+            <button class="st-icon" id="bit-close" type="button" aria-label="Fechar" title="Fechar">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
         </div>
-        <form class="bit-ask" id="bit-ask">
-            <input id="bit-question" type="text" autocomplete="off" enterkeyhint="send"
-                placeholder="Pergunte: Como faço uma lista?" aria-label="Pergunta para o Bit">
-            <button class="button is-small" type="submit">Perguntar</button>
-        </form>
-        <div class="bit-answer" id="bit-answer" aria-live="polite"></div>
-        <h3 class="bit-section">O que encontrei no seu projeto</h3>
-        <ul class="bit-findings" id="bit-findings"></ul>
+        <div class="bit-panel-body">
+            <form class="bit-ask" id="bit-ask">
+                <input id="bit-question" type="text" autocomplete="off" enterkeyhint="send"
+                    placeholder="Pergunte: Como faço uma lista?" aria-label="Pergunta para o Bit">
+                <button class="st-button is-primary" type="submit">Perguntar</button>
+            </form>
+            <div class="bit-answer" id="bit-answer" aria-live="polite"></div>
+            <h3 class="bit-section">O que encontrei no seu projeto<span class="bit-section-count" id="bit-section-count" hidden></span></h3>
+            <ul class="bit-findings" id="bit-findings"></ul>
+        </div>
     </aside>
 
     <dialog class="studio-dialog" id="dialog">
@@ -142,8 +198,8 @@
             <p class="dialog-error" id="dialog-error" role="alert"></p>
             <div class="dialog-actions">
                 <!-- The confirm button comes first so Enter confirms; CSS shows it on the right. -->
-                <button class="button" id="dialog-confirm" value="ok">OK</button>
-                <button class="button is-ghost" value="cancel" formnovalidate>Cancelar</button>
+                <button class="st-button is-primary" id="dialog-confirm" value="ok">OK</button>
+                <button class="st-button" value="cancel" formnovalidate>Cancelar</button>
             </div>
         </form>
     </dialog>

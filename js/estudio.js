@@ -65,7 +65,7 @@ function ask({ title, text = "", body = [], confirm = "OK", danger = false, read
     $("dialog-body").replaceChildren(...body);
     $("dialog-error").textContent = "";
     $("dialog-confirm").textContent = confirm;
-    $("dialog-confirm").className = danger ? "button is-danger" : "button";
+    $("dialog-confirm").className = danger ? "st-button is-danger" : "st-button is-primary";
     dialog.showModal();
     // Enter confirms, so a dialog that deletes something starts on Cancelar instead.
     if (danger) dialog.querySelector('[value="cancel"]').focus();
@@ -287,7 +287,7 @@ async function itemMenu(path) {
     const folderField = h("label", { className: "field" }, h("span", { textContent: "Mover para" }), folderPick);
     let action = "rename";
     const removeButton = h("button", {
-        className: "button is-danger is-small dialog-remove", type: "button", textContent: "Excluir",
+        className: "st-button is-danger dialog-remove", type: "button", textContent: "Excluir",
         onclick: () => {
             action = "delete";
             $("dialog-form").requestSubmit($("dialog-confirm"));
@@ -395,27 +395,32 @@ async function newImage() {
 // ---------- editor ----------
 
 const editorTheme = EditorView.theme({
-    "&": { height: "100%", fontSize: "15px", backgroundColor: "var(--code-bg)", color: "var(--code-text)" },
-    ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.6" },
-    ".cm-content": { caretColor: "#ffd166", padding: "10px 0" },
-    ".cm-cursor": { borderLeftColor: "#ffd166", borderLeftWidth: "2px" },
-    ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--code-muted)", border: "none" },
-    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "rgb(255 255 255 / 5%)" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "rgb(96 140 255 / 35%) !important" },
-    ".cm-matchingBracket": { backgroundColor: "rgb(255 209 102 / 25%)", outline: "none" },
-    ".cm-tooltip": { border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden" },
-    ".cm-tooltip-autocomplete > ul > li": { fontFamily: "var(--mono)", padding: "4px 10px" }
+    "&": { height: "100%", fontSize: "14.5px", backgroundColor: "#0e1a33", color: "#e6ecf8" },
+    ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.7" },
+    ".cm-content": { caretColor: "#93b4ff", padding: "12px 0" },
+    ".cm-cursor": { borderLeftColor: "#93b4ff", borderLeftWidth: "2px" },
+    ".cm-gutters": { backgroundColor: "#0e1a33", color: "#50618a", border: "none" },
+    ".cm-lineNumbers .cm-gutterElement": { padding: "0 12px 0 16px", minWidth: "24px" },
+    ".cm-activeLine": { backgroundColor: "rgb(59 130 246 / 10%)" },
+    ".cm-activeLineGutter": { backgroundColor: "rgb(59 130 246 / 10%)", color: "#93b4ff" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "rgb(96 140 255 / 32%) !important" },
+    ".cm-matchingBracket": { backgroundColor: "rgb(147 180 255 / 22%)", outline: "none" },
+    ".cm-selectionMatch": { backgroundColor: "rgb(147 180 255 / 14%)" },
+    ".cm-tooltip": { border: "1px solid #1b2948", borderRadius: "10px", overflow: "hidden", backgroundColor: "#13213f", color: "#e6ecf8" },
+    ".cm-tooltip-autocomplete > ul > li": { fontFamily: "var(--mono)", padding: "4px 10px" },
+    ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "#2563eb", color: "#fff" }
 }, { dark: true });
 
 const highlight = HighlightStyle.define([
-    { tag: [tags.tagName, tags.angleBracket], color: "#ff8fa3" },
-    { tag: tags.attributeName, color: "#ffd166" },
-    { tag: [tags.attributeValue, tags.string], color: "#9be38a" },
-    { tag: tags.comment, color: "#8a97b8", fontStyle: "italic" },
+    { tag: tags.tagName, color: "#f78c9c" },
+    { tag: [tags.angleBracket, tags.punctuation, tags.bracket, tags.separator], color: "#8ea0c8" },
+    { tag: tags.attributeName, color: "#c3a6ff" },
+    { tag: [tags.attributeValue, tags.string], color: "#8be3a1" },
+    { tag: tags.comment, color: "#6e7fa6", fontStyle: "italic" },
     { tag: [tags.propertyName], color: "#7cc7ff" },
     { tag: [tags.number, tags.unit, tags.color, tags.atom, tags.keyword], color: "#ffb86b" },
-    { tag: [tags.className, tags.labelName], color: "#c8a6ff" },
-    { tag: tags.definitionKeyword, color: "#ff8fa3" }
+    { tag: [tags.className, tags.labelName], color: "#c3a6ff" },
+    { tag: tags.definitionKeyword, color: "#f78c9c" }
 ]);
 
 const baseExtensions = [
@@ -438,6 +443,7 @@ const baseExtensions = [
         if (!activePath || !states.has(activePath)) return;
         // Keep the stored state current, so renaming or moving the open file never brings back an older one.
         states.set(activePath, update.state);
+        if (update.selectionSet || update.docChanged) showPosition();
         if (!update.docChanged) return;
         if (extensionOf(activePath) === "py") pythonEdits += 1;
         setText(project, activePath, update.state.doc.toString());
@@ -483,9 +489,11 @@ function showActive() {
     ui.imageView.hidden = entry?.type !== "image";
     ui.noFile.hidden = Boolean(entry);
     $("symbols").hidden = entry?.type !== "file";
+    $("status-bar").hidden = entry?.type !== "file";
     if (entry?.type === "file") {
         view.setState(stateFor(activePath));
         renderSymbols(extensionOf(activePath));
+        showPosition();
     } else if (entry?.type === "image") {
         $("image-view-img").src = entry.asset;
         $("image-view-caption").textContent = activePath;
@@ -548,6 +556,7 @@ let previewTimer = 0;
 function renderPreview() {
     clearTimeout(previewTimer);
     if (!previewPage || !has(project, previewPage)) previewPage = pagesOf(project)[0] ?? null;
+    $("preview-address").textContent = previewPage ? `${cleanName(project.name) || "meu-site"} / ${previewPage}` : "";
     ui.preview.srcdoc = previewPage
         ? previewDocument(project, previewPage, { origin: location.origin, hash: previewHash })
         : "<p style='font-family:sans-serif;color:#5f6a85;padding:16px'>Crie um arquivo .html para ver o resultado.</p>";
@@ -578,7 +587,7 @@ let running = null;        // the AbortController of the run in progress
 function showResult() {
     const python = resultMode === "console";
     $("page-head").hidden = python;
-    ui.preview.hidden = python;
+    $("preview-stage").hidden = python;
     $("console-head").hidden = !python;
     consoleOut.hidden = !python;
     $("run-label").textContent = runPath ? `Executar ${nameOf(runPath)}` : "Executar";
@@ -856,6 +865,66 @@ async function download() {
     }
 }
 
+// ---------- status bar ----------
+
+const LANGUAGES = { html: "HTML", css: "CSS", py: "Python" };
+
+function showPosition() {
+    if (!activePath || project.entries[activePath]?.type !== "file") return;
+    const head = view.state.selection.main.head;
+    const line = view.state.doc.lineAt(head);
+    $("status-position").textContent = `Linha ${line.number}, coluna ${head - line.from + 1}`;
+    $("status-language").textContent = LANGUAGES[extensionOf(activePath)] ?? "";
+}
+
+function showProblemCount(problems) {
+    const button = $("status-problems");
+    button.textContent = problems ? `${problems} problema${problems === 1 ? "" : "s"}` : "Nenhum problema";
+    button.classList.toggle("has-problems", problems > 0);
+    button.title = "Abrir o Bit";
+}
+
+// ---------- screen sizes in Resultado ----------
+
+// The page is laid out at the real width (so media queries apply) and scaled down to fit the pane.
+let deviceSize = "full";
+const viewport = $("preview-viewport");
+
+function fitPreview() {
+    const frame = ui.preview;
+    if (deviceSize === "full") {
+        frame.style.width = frame.style.height = frame.style.transform = frame.style.left = "";
+        return;
+    }
+    const width = Number(deviceSize);
+    const box = viewport.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const scale = Math.min(1, box.width / width);
+    frame.style.width = `${width}px`;
+    frame.style.height = `${box.height / scale}px`;
+    frame.style.transform = scale < 1 ? `scale(${scale})` : "";
+    frame.style.left = `${Math.max(0, (box.width - width * scale) / 2)}px`;
+}
+
+function setDevice(size) {
+    deviceSize = size;
+    document.body.dataset.device = size;
+    for (const button of document.querySelectorAll(".device-sizes [data-size]")) button.ariaChecked = String(button.dataset.size === size);
+    try { localStorage.setItem("estudio:device", size); } catch { /* the choice is only for this visit */ }
+    fitPreview();
+}
+
+new ResizeObserver(fitPreview).observe(viewport);
+
+// ---------- the Arquivos column on wide screens ----------
+
+function setFilesCollapsed(folded) {
+    document.body.classList.toggle("files-collapsed", folded);
+    $("collapse-files").ariaExpanded = String(!folded);
+    $("expand-files").hidden = !folded;
+    try { localStorage.setItem("estudio:files-collapsed", folded ? "1" : ""); } catch { /* only for this visit */ }
+}
+
 // ---------- layout on small screens ----------
 
 function showPane(pane) {
@@ -901,12 +970,14 @@ function refreshChecks() {
         badge.textContent = problems;
     }
     $("bit-count").ariaLabel = `${problems} problema${problems === 1 ? "" : "s"}`;
+    showProblemCount(problems);
     if (!panel.hidden) renderPanel();
 }
 
 function openPanel(open = panel.hidden) {
     if (!project) return speak(TIPS[0]);
     panel.hidden = !open;
+    document.body.classList.toggle("bit-panel-open", open);
     $("bit-open").ariaExpanded = String(open);
     if (open) {
         tip += 1;
@@ -920,25 +991,41 @@ const languageOfActive = () => ({ py: "python", css: "css" })[extensionOf(active
 
 function renderPanel() {
     $("bit-answer").replaceChildren(...(lastAnswer
-        ? [...renderAnswer(lastAnswer), feedbackRow(lastAnswer)]
-        : [h("p", { className: "muted", textContent: `Dica: ${TIPS[tip % TIPS.length]}` })]));
+        ? [bitSays(renderAnswer(lastAnswer)), feedbackRow(lastAnswer)]
+        : [bitSays([h("p", { textContent: `Dica: ${TIPS[tip % TIPS.length]}` })])]));
     // What the answer already shows is not listed twice.
     const answered = new Set(lastAnswer?.kind === "findings" ? lastAnswer.ids : []);
     const others = findings.filter((finding) => !answered.has(finding.id));
     $("bit-findings").replaceChildren(...(others.length
         ? others.map(renderFinding)
-        : findings.length ? [] : [h("li", { className: "finding is-clear", textContent: "Não encontrei nenhum problema. Continue assim!" })]));
+        : findings.length ? [] : [h("li", { className: "finding is-clear" }, h("span", { className: "finding-icon" }, icon("M5 12l5 5L20 7")), "Não encontrei nenhum problema. Continue assim!")]));
     panel.querySelector(".bit-section").hidden = !others.length && findings.length > 0;
+    const count = others.filter(isProblem).length;
+    $("bit-section-count").hidden = !count;
+    $("bit-section-count").textContent = count;
 }
+
+// Bit's answer as a speech bubble next to his face.
+function bitSays(children) {
+    const face = h("span", { className: "bit-face", ariaHidden: "true" }, h("img", { src: "assets/mascot.webp", alt: "" }));
+    return h("div", { className: "bit-say" }, face, h("div", { className: "bit-bubble" }, children));
+}
+
+const FINDING_ICONS = {
+    problem: "M12 8v5M12 16.5v.5M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+    tip: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"
+};
 
 function renderFinding(finding) {
     const where = finding.line ? `${finding.file} · linha ${finding.line}` : finding.file;
     return h("li", { className: `finding is-${finding.kind}${finding.stale ? " is-stale" : ""}` },
-        h("button", { className: "finding-where", type: "button", textContent: where, title: "Abrir no código", onclick: () => goTo(finding.file, finding.line) }),
-        h("p", { textContent: finding.text }),
-        finding.fixes.length ? h("div", { className: "finding-fixes" }, finding.fixes.map((fix) => h("button", {
-            className: "button is-small", type: "button", textContent: fix.label, onclick: () => applyFix(finding.id, fix.label)
-        }))) : null);
+        h("span", { className: "finding-icon" }, icon(finding.kind === "unstyled-page" ? FINDING_ICONS.tip : FINDING_ICONS.problem)),
+        h("div", { className: "finding-main" },
+            h("button", { className: "finding-where", type: "button", textContent: where, title: "Abrir no código", onclick: () => goTo(finding.file, finding.line) }),
+            h("p", { textContent: finding.text }),
+            finding.fixes.length ? h("div", { className: "finding-fixes" }, finding.fixes.map((fix) => h("button", {
+                className: "st-button is-soft", type: "button", textContent: fix.label, onclick: () => applyFix(finding.id, fix.label)
+            }))) : null));
 }
 
 function renderAnswer(reply) {
@@ -992,8 +1079,8 @@ function feedbackRow(reply) {
     };
     return h("div", { className: "bit-feedback" },
         h("span", { className: "muted", textContent: "Isso ajudou?" }),
-        h("button", { className: "button is-ghost is-small", type: "button", textContent: "Ajudou", onclick: () => choose(true) }),
-        h("button", { className: "button is-ghost is-small", type: "button", textContent: "Não ajudou", onclick: () => choose(false) }));
+        h("button", { className: "st-button is-pill", type: "button", textContent: "Ajudou", onclick: () => choose(true) }),
+        h("button", { className: "st-button is-pill", type: "button", textContent: "Não ajudou", onclick: () => choose(false) }));
 }
 
 let countsTimer = 0;
@@ -1107,6 +1194,10 @@ ui.pageSelect.addEventListener("change", () => {
     rememberOpen();
 });
 for (const tab of document.querySelectorAll(".pane-tabs [data-pane]")) tab.addEventListener("click", () => showPane(tab.dataset.pane));
+for (const button of document.querySelectorAll(".device-sizes [data-size]")) button.addEventListener("click", () => setDevice(button.dataset.size));
+$("collapse-files").addEventListener("click", () => setFilesCollapsed(true));
+$("expand-files").addEventListener("click", () => setFilesCollapsed(false));
+$("status-problems").addEventListener("click", () => openPanel(true));
 $("project-name").addEventListener("click", async () => {
     const field = textField("Nome do site", project.name);
     const name = await ask({ title: "Renomear site", body: [field.element], confirm: "Salvar", read: () => field.input.value.trim().slice(0, 40) || null });
@@ -1116,6 +1207,9 @@ $("project-name").addEventListener("click", async () => {
     changed({ tree: false });
 });
 
+const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+setDevice(["full", "768", "375"].includes(stored("estudio:device")) ? stored("estudio:device") : "full");
+setFilesCollapsed(stored("estudio:files-collapsed") === "1");
 document.body.classList.remove("is-loading");
 const fromHash = location.hash.slice(1);
 if (fromHash && listProjects(localStorage, uid).some((item) => item.id === fromHash)) openProject(fromHash);
