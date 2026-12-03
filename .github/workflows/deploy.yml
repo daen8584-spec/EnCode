@@ -1,6 +1,8 @@
 # The site itself is published by Cloudflare Pages, which deploys every push to main.
 # This workflow only publishes the Firestore security rules, when they change, after their tests pass.
-# Needs the repository secret FIREBASE_SERVICE_ACCOUNT: a service account key (JSON) for the encoding-c67fb project.
+# It signs in to Google Cloud with GitHub's short-lived token (workload identity federation), so no key
+# is stored anywhere. Google accepts the token only from this repository's main branch and this file;
+# infra/workload-identity.sh sets that up.
 name: Deploy Firestore rules
 
 on:
@@ -11,9 +13,14 @@ on:
 
 concurrency: deploy
 
+permissions:
+  contents: read
+  id-token: write # to ask GitHub for the token Google exchanges for short-lived credentials
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v7
 
@@ -35,17 +42,11 @@ jobs:
           npm ci
           npm run test:rules
 
-      - name: Save the service account key
-        env:
-          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Add the FIREBASE_SERVICE_ACCOUNT secret in Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+      - name: Sign in to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/367974921915/locations/global/workloadIdentityPools/github/providers/encode
+          service_account: rules-deploy@encoding-c67fb.iam.gserviceaccount.com
 
       - name: Deploy Firestore rules
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/key.json
-        run: npx --yes firebase-tools@15.37.0 deploy --only firestore:rules --non-interactive
+        run: npx --yes firebase-tools@15.37.0 deploy --only firestore:rules --non-interactive --project encoding-c67fb

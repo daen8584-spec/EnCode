@@ -92,9 +92,12 @@ stand-in account kept in the browser.
 ## Deploying
 
 - **Site:** Cloudflare Pages publishes every push to `main`. `_headers` sets caching and security headers.
-- **Firestore rules:** `.github/workflows/deploy.yml` tests and publishes them when they change.
-  It needs the repository secret `FIREBASE_SERVICE_ACCOUNT`, a JSON key for a service account on
-  `encoding-c67fb` with the *Firebase Rules Admin* and *Service Usage Consumer* roles.
+- **Firestore rules:** `.github/workflows/deploy.yml` tests and publishes them when they change, or
+  when run by hand from **Actions** on `main`. It holds no key: GitHub gives the job a short-lived
+  token, which Google exchanges for the service account `rules-deploy` (*Firebase Rules Admin* and
+  *Service Usage Consumer* only). Google accepts the token only from this repository (by its numeric
+  id), its `main` branch and that workflow file. `infra/workload-identity.sh`, run once in Cloud Shell,
+  sets this up and can be run again safely.
 
 ## Estúdio Web
 
