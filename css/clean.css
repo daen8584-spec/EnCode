@@ -296,6 +296,8 @@ img.px-icon.is-sprite { width: 28px; height: 23px; }
     .hero-scene, .hero-mascot { grid-row: 1; grid-column: 1; }
     .hero-scene { height: 220px; min-height: 0; aspect-ratio: auto; }
     .hero-mascot { width: 130px; }
+    /* With the scene on top there is room for Bit's tips on phones too. */
+    .hero-mascot .mascot-bubble:not([hidden]) { display: block; max-width: min(220px, calc(100cqi - 150px)); }
 }
 
 @media (max-width: 760px) {
@@ -396,3 +398,9 @@ img.px-icon.is-sprite { width: 28px; height: 23px; }
 
 /* text and Bit stay above the star layer laid over the hero scene */
 .hero-text, .hero-mascot { position: relative; z-index: 1; }
+
+/* The welcome tour's buttons stack, main one first: "Começar primeira aula" does not fit beside
+   "Explorar sozinho" in the dialog's width, and on a phone neither pair does. */
+.welcome { grid-template-columns: minmax(0, 1fr); }
+.welcome-actions { grid-template-columns: 1fr; }
+.welcome-actions #welcome-next { order: -1; }

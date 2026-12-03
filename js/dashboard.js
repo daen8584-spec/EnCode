@@ -114,7 +114,7 @@ function renderStatus() {
     $("practice-card").hidden = completed.size === 0;
     $("practice-text").textContent = mistakes
         ? `${mistakes} ${mistakes === 1 ? "exercício que você errou espera" : "exercícios que você errou esperam"} revisão.`
-        : "Revise exercícios das lições que você já fez e ganhe XP.";
+        : "Revise exercícios das aulas que você já fez e ganhe XP.";
 }
 
 async function openTodaysChest() {
@@ -249,7 +249,7 @@ function renderGlossary() {
 
     $("glossary-count").textContent = unlocked.length
         ? `${unlocked.length} ${unlocked.length === 1 ? "palavra aprendida" : "palavras aprendidas"}${locked ? `, ${locked} para desbloquear` : ""}.`
-        : `Complete lições para desbloquear ${locked} palavras.`;
+        : `Complete aulas para desbloquear ${locked} palavras.`;
     $("glossary-search").hidden = unlocked.length === 0;
     $("glossary-search").addEventListener("input", ({ target }) => show(target.value));
     show();
