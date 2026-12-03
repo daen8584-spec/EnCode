@@ -688,10 +688,11 @@ body.files-collapsed .files-rail { display: flex; }
     position: relative;
     flex: 1;
     overflow: hidden;
-    background: #fff;
+    background: var(--st-stage);
 }
 
-body[data-device]:not([data-device="full"]) .preview-viewport { background: var(--st-stage); }
+.preview-address span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.preview-scale { flex: none; margin-left: auto; padding-left: 12px; }
 
 .preview {
     position: absolute;
@@ -704,7 +705,7 @@ body[data-device]:not([data-device="full"]) .preview-viewport { background: var(
     transform-origin: top left;
 }
 
-body[data-device]:not([data-device="full"]) .preview { box-shadow: 0 0 0 1px var(--st-line-strong); }
+.preview { box-shadow: 0 0 0 1px var(--st-line-strong); }
 
 .console-head { gap: 8px; }
 .console-head .st-button { height: 32px; }

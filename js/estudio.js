@@ -556,7 +556,7 @@ let previewTimer = 0;
 function renderPreview() {
     clearTimeout(previewTimer);
     if (!previewPage || !has(project, previewPage)) previewPage = pagesOf(project)[0] ?? null;
-    $("preview-address").textContent = previewPage ? `${cleanName(project.name) || "meu-site"} / ${previewPage}` : "";
+    $("preview-path").textContent = previewPage ? `${cleanName(project.name) || "meu-site"} / ${previewPage}` : "";
     ui.preview.srcdoc = previewPage
         ? previewDocument(project, previewPage, { origin: location.origin, hash: previewHash })
         : "<p style='font-family:sans-serif;color:#5f6a85;padding:16px'>Crie um arquivo .html para ver o resultado.</p>";
@@ -886,16 +886,14 @@ function showProblemCount(problems) {
 
 // ---------- screen sizes in Resultado ----------
 
-// The page is laid out at the real width (so media queries apply) and scaled down to fit the pane.
-let deviceSize = "full";
+// The page is laid out at the device's real width, so its media queries apply, and scaled down to
+// fit the pane. Computador has a width too: filling the pane would make it narrower than Tablet on a laptop.
+const DEVICE_WIDTHS = ["1280", "768", "375"];
+let deviceSize = "1280";
 const viewport = $("preview-viewport");
 
 function fitPreview() {
     const frame = ui.preview;
-    if (deviceSize === "full") {
-        frame.style.width = frame.style.height = frame.style.transform = frame.style.left = "";
-        return;
-    }
     const width = Number(deviceSize);
     const box = viewport.getBoundingClientRect();
     if (!box.width || !box.height) return;
@@ -904,6 +902,7 @@ function fitPreview() {
     frame.style.height = `${box.height / scale}px`;
     frame.style.transform = scale < 1 ? `scale(${scale})` : "";
     frame.style.left = `${Math.max(0, (box.width - width * scale) / 2)}px`;
+    $("preview-scale").textContent = `${width} px${scale < 1 ? ` · ${Math.round(scale * 100)}%` : ""}`;
 }
 
 function setDevice(size) {
@@ -1208,7 +1207,7 @@ $("project-name").addEventListener("click", async () => {
 });
 
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
-setDevice(["full", "768", "375"].includes(stored("estudio:device")) ? stored("estudio:device") : "full");
+setDevice(DEVICE_WIDTHS.includes(stored("estudio:device")) ? stored("estudio:device") : "1280");
 setFilesCollapsed(stored("estudio:files-collapsed") === "1");
 document.body.classList.remove("is-loading");
 const fromHash = location.hash.slice(1);
