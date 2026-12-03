@@ -485,8 +485,25 @@ body.files-collapsed .panes { grid-template-columns: 48px minmax(0, 1.1fr) minma
 .files-rail:hover { color: var(--st-ink); background: var(--st-blue-soft); }
 .files-rail span { writing-mode: vertical-rl; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
 
+.space {
+    display: grid;
+    flex: none;
+    gap: 6px;
+    padding: 10px 16px 12px;
+    border-top: 1px solid var(--st-line);
+    color: var(--st-muted);
+    font-size: 12px;
+}
+
+.space-bar { height: 5px; overflow: hidden; border-radius: 3px; background: var(--st-line); }
+.space-fill { height: 100%; border-radius: 3px; background: var(--st-blue); transition: width 0.2s; }
+.space[data-level="high"] .space-fill { background: var(--st-amber); }
+.space[data-level="full"] { color: var(--st-red); }
+.space[data-level="full"] .space-fill { background: var(--st-red); }
+
 body.files-collapsed .pane-files .pane-head,
-body.files-collapsed .pane-files .tree { display: none; }
+body.files-collapsed .pane-files .tree,
+body.files-collapsed .pane-files .space { display: none; }
 body.files-collapsed .files-rail { display: flex; }
 
 /* ---------- code ---------- */
@@ -1147,6 +1164,7 @@ body.bit-panel-open .studio-bit { display: none; }
     .collapse-files { display: none; }
     body.files-collapsed .pane-files .pane-head, body.files-collapsed .pane-files .tree { display: flex; }
     body.files-collapsed .pane-files .tree { display: block; }
+    body.files-collapsed .pane-files .space { display: grid; }
     body.files-collapsed .files-rail { display: none; }
 
     .tree-item { height: 40px; font-size: 15px; }

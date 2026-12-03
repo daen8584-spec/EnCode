@@ -669,6 +669,7 @@ test("files from the device come into the project: code as files, a big photo ma
     });
     assert.equal(saved.photo, "data:image/jpeg;base64,");
     assert.ok(saved.size <= 200_000, `the project stays within its room (${saved.size} bytes)`);
+    assert.equal(await page.locator("#space-text").textContent(), `${Math.round(saved.size / 1000)} de 200 KB usados`, "Arquivos shows the room used");
 
     await openInTree(page, "index.html");
     await typeAfter(page, "<h1>Fotos</h1>", '<img src="minha-foto.jpg" alt="Foto">');

@@ -240,9 +240,19 @@ function rememberOpen() {
 }
 
 function renderFiles() {
+    showSpace();
     renderTree();
     renderTabs();
     renderPageSelect();
+}
+
+// How much of the project's room is used, so a student sees it before bringing in another picture.
+function showSpace() {
+    const used = sizeOf(project);
+    const share = Math.min(1, used / MAX_PROJECT_BYTES);
+    $("space-text").textContent = `${Math.max(1, Math.round(used / 1000))} de ${MAX_PROJECT_BYTES / 1000} KB usados`;
+    $("space-fill").style.width = `${share * 100}%`;
+    $("space").dataset.level = share >= 0.9 ? "full" : share >= 0.75 ? "high" : "";
 }
 
 function renderTree() {
@@ -782,6 +792,7 @@ function flushSave() {
     try {
         saveProject(localStorage, uid, project);
         unsaved = false;
+        showSpace();
         setSaveState("saved");
         showSyncState();
         return true;
