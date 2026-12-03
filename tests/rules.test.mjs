@@ -162,3 +162,11 @@ test("the counters hold only counts: known names, never less, at most 50 at a ti
     await assertFails(stats(as(ANA)).set({ topic_html: "muitos" }, { merge: true }));
     await assertFails(stats(as(ANA), "semana-1").set({ topic_html: add(1) }, { merge: true }));
 });
+
+test("a week holding counter names from an earlier version still takes new counts", async () => {
+    await env.withSecurityRulesDisabled((context) => stats(context.firestore()).set({ helped_vocabulary: 2, topic_css: 1 }));
+    await assertSucceeds(stats(as(ANA)).set({ topic_files: add(1) }, { merge: true }));
+    await assertSucceeds(stats(as(ANA)).set({ topic_css: add(1), fallback_css: add(1) }, { merge: true }));
+    await assertFails(stats(as(ANA)).set({ helped_vocabulary: add(1) }, { merge: true }), "old names never change");
+    await assertFails(stats(as(ANA)).set({ topic_files: add(-1) }, { merge: true }));
+});

@@ -56,8 +56,10 @@ service cloud.firestore {
         && week.matches('^[0-9]{4}-W[0-9]{2}$')
         && request.resource.data.keys().hasOnly(BIT_COUNTERS())
         && bitCountersAdd({});
+      // Only current counters may change. A week may also hold names from an earlier version of the
+      // counts; they stay as they are, so they never block new counts.
       allow update: if request.auth != null
-        && request.resource.data.keys().hasOnly(BIT_COUNTERS())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(BIT_COUNTERS())
         && bitCountersAdd(resource.data);
     }
   }

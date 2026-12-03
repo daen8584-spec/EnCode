@@ -101,3 +101,19 @@ test("a question asked while counts are being sent is not lost", async () => {
     assert.equal((await read("2026-W49")).topic_html, 2, "sent in the same round, right after");
     assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), {});
 });
+
+test("if the device cannot note what it sent, the send stops after one write", async () => {
+    const items = new Map();
+    const storage = { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, String(value)), removeItem: () => {} };
+    countQuestion(storage, { topic: "css", source: "vocabulary" }, new Date("2026-12-02T15:00:00"));
+    storage.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; // reads still work
+    let writes = 0;
+    const countingSet = (...args) => {
+        writes += 1;
+        if (writes > 3) throw new Error("kept sending the same counts");
+        return setDoc(...args);
+    };
+    await sendCounts({ doc, setDoc: countingSet, increment }, db, storage);
+    assert.equal(writes, 1);
+    assert.equal((await read("2026-W49")).topic_css, 1);
+});

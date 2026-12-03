@@ -44,10 +44,15 @@ function read(storage) {
     }
 }
 
+// Returns false when the device refuses (storage full or off): counts are a nicety, so that is not
+// an error, but a send must not go on without being able to note what it sent.
 function write(storage, waiting) {
     try {
         storage.setItem(KEY, JSON.stringify(waiting));
-    } catch {} // counts are a nicety: a full device just skips them
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 // Adds one to each counter for this week, on the device. Unknown names are ignored.
@@ -100,6 +105,8 @@ export const sendCounts = ({ doc, setDoc, increment }, db, storage) => exclusive
             .filter(([name, value]) => COUNTERS.includes(name) && value > 0));
         if (Object.keys(left).length) rest[week] = left;
         else delete rest[week];
-        write(storage, rest);
+        // If the device cannot note what was sent, stop: going on would send the same counts again
+        // and again. They may be sent once more next time, which the counts allow for.
+        if (!write(storage, rest)) return;
     }
 });

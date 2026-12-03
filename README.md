@@ -180,7 +180,10 @@ the question, code, file names, the student's id or the time. The rules allow on
 names, only growing, and nobody can read them from the site; read them in the Firebase console.
 Firestore's Data Access audit logs, which would record who wrote, are off by default; keep them off
 for this collection. The counts are approximate: a tab that closes right after a send, before it
-forgets what it sent, sends it again the next time.
+forgets what it sent, sends it again the next time (and a device that cannot note what it sent stops
+after that one send). Weeks from before the topic counters may hold other names; they are left as
+they are. For trends, start from 2026-W50, the first full week of the current counters: the week
+before mixes two ways of counting topics, and `fallback_*` only started during it.
 
 The editor is CodeMirror 6, bundled into one file that only `estudio.html` loads. To rebuild it
 after changing `tools/codemirror/package.json` or `entry.js`:
