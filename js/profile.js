@@ -1,5 +1,6 @@
 import { displayName, verifyEmail } from "./auth.js";
 import { updateProfile } from "./firebase.js";
+import { getTheme, setTheme } from "./theme.js";
 import { saveUserData } from "./progress.js";
 import { $, toast } from "./dom.js";
 
@@ -39,6 +40,12 @@ export function initProfile(user, data) {
     };
 
     render();
+
+    const themeForm = $("theme-form");
+    themeForm.elements.theme.value = getTheme();
+    themeForm.addEventListener("change", () => setTheme(themeForm.elements.theme.value));
+    themeForm.addEventListener("submit", (event) => event.preventDefault());
+
     const showVerified = () => {
         $("verified").hidden = !user.emailVerified;
         $("verify").hidden = user.emailVerified;

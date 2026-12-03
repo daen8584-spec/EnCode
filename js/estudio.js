@@ -1029,7 +1029,7 @@ const TIPS = [
     "Para ligar o CSS a uma página, coloque <link rel=\"stylesheet\" href=\"css/style.css\"> dentro do <head>.",
     "Numa página dentro de uma pasta, use ../ para voltar uma pasta. Por exemplo: ../css/style.css",
     "Links entre páginas funcionam no Resultado. Experimente clicar em um!",
-    "Seu site fica salvo na sua conta e abre em qualquer aparelho. Toque em Baixar para levar os arquivos para um computador.",
+    "Quando aparecer \"Salvo na sua conta\", você pode abrir este projeto em outro aparelho.",
     "Em Python, um arquivo pode usar outro: em main.py, escreva import jogo para usar as funções de jogo.py.",
     "O botão Executar roda o arquivo .py que você abriu por último. Para rodar o programa todo, abra o main.py."
 ];

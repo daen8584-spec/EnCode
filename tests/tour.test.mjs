@@ -113,9 +113,9 @@ async function visit(screen, { signedIn = true, data = null, dark = false } = {}
     await context.route(/\/js\/firebase\.js$/, (route) => route.fulfill({ contentType: "text/javascript", body: ACCOUNT }));
     await context.addInitScript(([signedIn, data]) => {
         if (window.top !== window) return; // the Estúdio's preview frame has no storage of its own
-        if (sessionStorage.getItem("tour-ready")) return; // only before the first page, so progress carries over
-        sessionStorage.setItem("tour-ready", "1");
+        if (localStorage.getItem("tour-ready")) return; // only before the first page of the first tab, so progress carries over
         localStorage.clear();
+        localStorage.setItem("tour-ready", "1");
         if (signedIn) localStorage.setItem("tour-user", "1");
         if (data) localStorage.setItem("tour-db", JSON.stringify({ "users/tour": data }));
     }, [signedIn, data]);
@@ -402,5 +402,63 @@ test("tablet at night: dashboard, tour and lesson", async () => {
     await lessonReady(page);
     await check(tour, "night-lesson");
     await tour.context.close();
+    finish(tour);
+});
+
+test("the theme picked in Perfil holds on every page from the first paint, the valley included", async () => {
+    const tour = await visit("tablet", { data: STUDENT() });
+    const { context, page } = tour;
+    // Notes the theme at the moment the page's first stylesheet arrives, before anything is drawn.
+    await context.addInitScript(() => {
+        new MutationObserver((changes, observer) => {
+            if (!document.querySelector('link[rel="stylesheet"]')) return;
+            window.themeAtFirstStyle = document.documentElement.dataset.theme ?? "system";
+            observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+    });
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const isDark = (color) => color.match(/\d+/g).slice(0, 3).reduce((sum, value) => sum + Number(value), 0) < 3 * 100;
+    const sky = () => page.locator("#view-home .hero-scene").evaluate((canvas) => [...canvas.getContext("2d").getImageData(4, 4, 1, 1).data].slice(0, 3).join(","));
+
+    await page.goto(`${base}/dashboard.html#home`);
+    await page.locator("#greeting", { hasText: "Ana" }).waitFor();
+    await page.waitForTimeout(600);
+    const daySky = await sky();
+    assert.ok(!isDark(await background()), "the device is light, so the site starts light");
+
+    await page.goto(`${base}/dashboard.html#profile`);
+    assert.equal(await page.locator('#theme-form input[value="system"]').isChecked(), true, "Sistema is the default");
+    await page.locator("#theme-form label", { hasText: "Escuro" }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+    assert.ok(isDark(await background()), "Escuro darkens the page at once");
+    await check(tour, "theme-dark-profile");
+
+    // Another tab follows; a new page starts dark.
+    const other = await context.newPage();
+    await other.goto(`${base}/lessons.html?track=python`);
+    await page.goto(`${base}/dashboard.html#home`);
+    await page.reload(); // only the hash changed, so load the page anew
+    await page.locator("#greeting", { hasText: "Ana" }).waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.themeAtFirstStyle), "dark", "dark before the first stylesheet");
+    assert.notEqual(await sky(), daySky, "Bit's valley turns to night with the interface");
+    await check(tour, "theme-dark-home");
+    for (const path of ["/lesson.html?id=py-1", "/estudio.html", "/login.html"]) {
+        await page.goto(base + path);
+        assert.equal(await page.evaluate(() => window.themeAtFirstStyle), "dark", `${path} starts dark`);
+        assert.ok(isDark(await background()), `${path} is dark`);
+    }
+
+    // Claro stays light on a dark device; Sistema follows it. The other tab follows each change.
+    await page.goto(`${base}/dashboard.html#profile`);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.locator("#theme-form label", { hasText: "Claro" }).click();
+    assert.ok(!isDark(await background()), "Claro stays light on a dark device");
+    await other.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    await page.locator("#theme-form label", { hasText: "Sistema" }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
+    assert.ok(isDark(await background()), "Sistema follows the dark device");
+    await other.waitForFunction(() => document.documentElement.dataset.theme === undefined);
+    await context.close();
     finish(tour);
 });

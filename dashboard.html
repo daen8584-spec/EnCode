@@ -3,6 +3,20 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <script>
+        // The theme chosen in Perfil, set before anything is drawn so no page flashes the other one.
+        // Kept in step across open tabs. js/theme.js changes it.
+        (() => {
+            const apply = () => {
+                let theme = null;
+                try { theme = localStorage.getItem("encoder-theme"); } catch { /* storage off: follow the system */ }
+                if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+                else delete document.documentElement.dataset.theme;
+            };
+            apply();
+            addEventListener("storage", (event) => { if (event.key === "encoder-theme" || event.key === null) apply(); });
+        })();
+    </script>
     <meta name="description" content="Aprenda HTML, CSS e Python com aulas interativas.">
     <meta name="theme-color" content="#f3f6fc">
     <title>Painel | EnCoder</title>
@@ -218,6 +232,17 @@
                         <input class="input" id="name-input" type="text" minlength="2" autocomplete="name" required>
                         <button class="button" type="submit">Salvar</button>
                     </div>
+                </form>
+                <form class="theme-form card" id="theme-form">
+                    <fieldset>
+                        <legend>Tema</legend>
+                        <div class="theme-options">
+                            <label><input type="radio" name="theme" value="system"><span>Sistema</span></label>
+                            <label><input type="radio" name="theme" value="light"><span>Claro</span></label>
+                            <label><input type="radio" name="theme" value="dark"><span>Escuro</span></label>
+                        </div>
+                    </fieldset>
+                    <p class="muted">Sistema segue o modo claro ou escuro do aparelho. A escolha vale para este aparelho.</p>
                 </form>
             </section>
         </main>

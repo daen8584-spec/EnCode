@@ -51,6 +51,11 @@ Open `estilo.html` for the colours and their roles, type, buttons, answer blocks
 scenes and every sprite, all rendered with the site's real CSS. Build new screens from those
 pieces, and add a colour there, with a role, before using it anywhere else.
 
+Every colour has a night version. Students pick **Tema** in Perfil: Sistema (the default, following the
+device), Claro or Escuro. The choice is kept on the device under `encoder-theme` (`js/theme.js`), and a
+small script at the top of every page's `<head>` sets `data-theme` on `<html>` before any stylesheet, so
+no page flashes the other theme; open tabs follow a change. The valley scenery redraws with it.
+
 Sprites follow one style: drawn by hand pixel by pixel or shaded in clean colour bands, never
 speckled; light always from the upper left; a selective outline that darkens the colour it touches
 (soft on the lit side, firm in shadow). Creatures face the way they move. Animation runs at a
