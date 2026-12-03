@@ -17,12 +17,15 @@ const COPY = "Meu Site (cópia de conflito)";
 const CODEMIRROR = "/js/codemirror.js";
 const [HOST, PORT] = (process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080").split(":");
 
+// The Firebase version the site loads; the builds come from the npm package of the same version.
+const FIREBASE_VERSION = /firebasejs\/([\d.]+)\//.exec(readFileSync(new URL("../js/firebase.js", import.meta.url), "utf8"))[1];
+
 const AUTH_STUB = `export async function requireUser() { return { uid: "ana" }; }`;
 // The site's Firebase module, pointed at the emulator and signed in as "ana".
 const FIREBASE_STUB = `
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
-import { connectFirestoreEmulator, getFirestore } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
-export { collection, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js";
+import { connectFirestoreEmulator, getFirestore } from "https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-firestore-lite.js";
+export { collection, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-firestore-lite.js";
 const app = initializeApp({ projectId: "${PROJECT}" });
 export const db = getFirestore(app);
 connectFirestoreEmulator(db, "${HOST}", ${PORT}, { mockUserToken: { sub: "ana" } });

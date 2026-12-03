@@ -79,10 +79,13 @@ npm run test:content              # lesson content, in a headless browser
 npm run test:studio               # Estúdio Web, in a headless browser (desktop and tablet)
 npm run test:tour                 # a walk through the whole site on a phone, a tablet and a laptop; screenshots in tour-shots/
 npm run test:rules                # Firestore rules and the save and sync code, on the emulator (needs Java 21)
-npm run test:sync                 # two tablets syncing Estúdio projects, in a browser, on the emulator
+npm run test:sync                 # in a browser, on the Auth and Firestore emulators: two tablets syncing Estúdio
+                                  # projects, signing up and staying signed in, and a save whose reply is lost
 ```
 
 All of them run on every push and pull request (`.github/workflows/test.yml`).
+The browser tests load the npm build of the Firebase version `js/firebase.js` names (byte for byte what
+gstatic serves), and a unit test fails if the two versions drift apart, so upgrade them together.
 `TOUR_URL=https://<branch>.encode-2db.pages.dev npm run test:tour` walks a published preview instead, with a
 stand-in account kept in the browser.
 

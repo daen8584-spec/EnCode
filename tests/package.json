@@ -8,13 +8,13 @@
     "test:units": "node --test units.test.mjs studio-units.test.mjs bit-units.test.mjs",
     "test:content": "node --test content.test.mjs",
     "test:studio": "node --test studio.test.mjs",
-    "test:sync": "firebase emulators:exec --project demo-encoder --only firestore \"node --test studio-sync-browser.test.mjs\"",
+    "test:sync": "firebase emulators:exec --project demo-encoder --only firestore,auth \"node --test --test-concurrency=1 studio-sync-browser.test.mjs account-browser.test.mjs\"",
     "test:rules": "firebase emulators:exec --project demo-encoder --only firestore \"node --test --test-concurrency=1 rules.test.mjs saving.test.mjs studio-sync.test.mjs bit-stats.test.mjs\"",
     "test:tour": "node --test --test-concurrency=1 tour.test.mjs"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "5.0.2",
-    "firebase": "12.19.0",
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
     "firebase-tools": "15.37.0",
     "playwright": "1.63.0"
   }

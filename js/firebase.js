@@ -1,6 +1,6 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-lite.js";
 
 export {
     createUserWithEmailAndPassword,
@@ -10,10 +10,10 @@ export {
     signInWithEmailAndPassword,
     signOut,
     updateProfile
-} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 export {
     collection, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc
-} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-lite.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyC80ld4eXYx38RFkUUYPdnkiJV4Dn3vT34",

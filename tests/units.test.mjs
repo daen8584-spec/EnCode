@@ -1,6 +1,7 @@
 // When finishing a lesson completes its unit: `npm run test:units` in this folder.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { completesUnit, findLesson, TRACKS } from "../js/content.js";
 
 const unit = TRACKS.find((track) => track.id === "python").units[0];
@@ -52,4 +53,11 @@ test("newer Python syntax is named as such, not taken for a typo", async () => {
     assert.match(explainError(syntax, 'print(f"{nome=}")'), /\{nome=\}/);
     assert.match(explainError(syntax, "print('oi'"), /Erro de sintaxe/, "an ordinary mistake keeps the usual hint");
     assert.match(explainError("AttributeError: 'str' object has no attribute 'removeprefix' on line 1"), /^Texto \(str\) não tem 'removeprefix'/);
+});
+
+test("the site and the emulator tests use the same Firebase version", () => {
+    const site = readFileSync(new URL("../js/firebase.js", import.meta.url), "utf8");
+    const versions = new Set(site.match(/firebasejs\/[\d.]+\//g).map((path) => path.split("/")[1]));
+    const tests = JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).devDependencies.firebase;
+    assert.deepEqual([...versions], [tests], "js/firebase.js and tests/package.json name one version");
 });
