@@ -805,10 +805,10 @@ async function finish() {
     const rankedUp = after.index > before.index;
     const mission = dailyMission({ ...data, today: afterSession(data, { lessonId: lesson.id, xp }) });
     $("celebration-extra").replaceChildren(
-        rankedUp && h("div", { className: "rank-up", style: `--rank: ${after.color}` },
+        rankedUp ? h("div", { className: "rank-up", style: `--rank: ${after.color}` },
             h("span", { className: "rank-up-badge", innerHTML: after.icon }),
             h("div", {}, h("span", { className: "eyebrow", textContent: "Nova patente" }), h("strong", { textContent: after.name }))
-        ),
+        ) : "",
         h("div", { className: `mission-line${mission.done ? " is-done" : ""}` },
             h("div", { className: "mission-line-text" },
                 h("span", { className: "eyebrow", textContent: "Missão do dia" }),

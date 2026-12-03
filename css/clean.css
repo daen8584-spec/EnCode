@@ -404,3 +404,24 @@ img.px-icon.is-sprite { width: 28px; height: 23px; }
 .welcome { grid-template-columns: minmax(0, 1fr); }
 .welcome-actions { grid-template-columns: 1fr; }
 .welcome-actions #welcome-next { order: -1; }
+
+/* When Bit points at an answer his stick can reach past the screen edge; that must not make the
+   lesson scroll sideways. */
+main.lesson { overflow-x: clip; }
+
+/* Bit's bubble stays inside the celebration card, beside him, on narrow screens too. */
+.celebration-mascot .mascot-bubble { max-width: min(130px, calc(50vw - 85px)); }
+
+/* Bit stands on top of the welcome card and talks above his head, so the card keeps room above it
+   instead of centring: otherwise his words go off the top of a laptop or phone screen. The valley
+   pictures shrink on short screens so the whole card still fits below him. */
+.welcome { margin-block: max(165px, calc((100dvh - 580px) / 2)) auto; }
+.welcome .vale-scene { height: clamp(90px, calc(100dvh - 640px), 170px); }
+@media (max-height: 700px) {
+    .welcome { margin-top: 140px; }
+    .welcome-mascot { width: 110px; margin-top: -60px; }
+    .welcome-step h2 { font-size: 24px; }
+}
+
+/* "Limpar tudo" and "Executar" stay on one line each in the editor's output bar on phones. */
+.console-head .button { white-space: nowrap; }

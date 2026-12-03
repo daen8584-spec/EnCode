@@ -37,6 +37,7 @@ body.studio {
     --mono: "JetBrains Mono", ui-monospace, monospace;
 
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     height: 100dvh;
     margin: 0;
@@ -616,7 +617,12 @@ body.files-collapsed .files-rail { display: flex; }
 
 .pane-result { background: var(--st-stage); border-left: 1px solid var(--st-line); }
 
+/* The page list gives way first when the header is narrow (phones), so the size and reload buttons stay on screen. */
+.page-pick { display: flex; flex: 0 1 auto; min-width: 0; }
+
 .page-pick select {
+    width: 100%;
+    min-width: 0;
     max-width: 200px;
     height: 28px;
     padding: 0 8px;
@@ -1089,6 +1095,9 @@ body.bit-panel-open .studio-bit { display: none; }
     .studio-name { padding: 2px 4px; font-size: 17px; line-height: 1.2; }
     .save-state { margin-left: 4px; font-size: 12.5px; }
     #to-projects { display: none; }
+    .studio-crumbs { flex: 1 1 auto; }
+    .studio-project { min-width: 0; max-width: 100%; }
+    .studio-name { max-width: 100%; }
     .bit-open, .studio-actions .st-button { height: 44px; font-size: 15px; }
     .bit-open .bit-face { width: 32px; height: 32px; }
     .bit-open .bit-face img { width: 50px; margin: -2px 0 0 -9px; }
