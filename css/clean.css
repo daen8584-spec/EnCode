@@ -180,6 +180,7 @@ img.px-icon.is-sprite { width: 28px; height: 23px; }
 .stats.card { padding: 0; background: none; box-shadow: none; gap: 12px; }
 .stat { border: 0 !important; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); rotate: none; }
 .stat .px-icon { width: 24px; height: 24px; }
+.stats .stat { padding: 12px 16px; }
 .stat.is-streak .px-icon { color: var(--flame); }
 .stat.is-xp .px-icon { color: var(--zap); }
 .stat.is-lessons .px-icon { color: var(--track-css); }
@@ -282,6 +283,20 @@ img.px-icon.is-sprite { width: 28px; height: 23px; }
 
 /* ---------- dialogs ---------- */
 .game-dialog { border: 0; border-radius: 24px; box-shadow: var(--shadow-pop); }
+
+/* Revisão keeps its normal height when the card is stretched to match its row. */
+.practice { grid-template-rows: 1fr auto; }
+
+/* When the hero is too narrow for the text and Bit's bubble side by side (tablets, where the sidebar
+   takes room), the scene goes on top, as on phones, so the bubble never covers the next lesson. */
+.home { container: home / inline-size; }
+@container home (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; }
+    .hero-text { grid-row: 2; grid-column: 1; }
+    .hero-scene, .hero-mascot { grid-row: 1; grid-column: 1; }
+    .hero-scene { height: 220px; min-height: 0; aspect-ratio: auto; }
+    .hero-mascot { width: 130px; }
+}
 
 @media (max-width: 760px) {
     .hero { grid-template-columns: 1fr; }
