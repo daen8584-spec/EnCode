@@ -134,3 +134,24 @@ export function answer(question, { findings = [], language = "html" } = {}) {
     }
     return { kind: "unknown" };
 }
+
+// What a question was about and where Bit's answer came from, for the anonymous weekly counts
+// (studio-stats.js). Only these categories are counted, never the question itself.
+//   topic:  "html", "css", "python", "files" (links between files) or "unknown"
+//   source: "vocabulary" (a word card or a short built-in answer), "lesson" (only a lesson to read),
+//           "finding" (something Bit found in the project) or "fallback" (no answer)
+const FINDING_TOPICS = { style: "css", html: "html", python: "python", image: "files", page: "files" };
+
+export function classify(reply) {
+    switch (reply.kind) {
+        case "term": return { topic: reply.entry.language, source: "vocabulary" };
+        case "extra": return { topic: reply.answer.language, source: "vocabulary" };
+        case "findings": {
+            const [first] = reply.findings;
+            const files = first.kind === "broken-link" || first.kind === "unstyled-page";
+            return { topic: files ? "files" : FINDING_TOPICS[first.topic] ?? "unknown", source: "finding" };
+        }
+        case "nothing-found": return { topic: FINDING_TOPICS[reply.topic] ?? "unknown", source: "lesson" };
+        default: return { topic: "unknown", source: "fallback" };
+    }
+}

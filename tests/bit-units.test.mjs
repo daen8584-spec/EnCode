@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { addFile, addFolder, fromTemplate, newProject } from "../js/studio-project.js";
 import { brokenLinks, references, relativePath, unstyledPages } from "../js/studio-links.js";
 import { checkProject } from "../js/studio-checks.js";
-import { answer } from "../js/studio-bit.js";
+import { answer, classify } from "../js/studio-bit.js";
 
 // A small stand-in for CSS.supports: these pairs are recognized, and every listed property accepts "inherit".
 const KNOWN = { color: ["red", "blue"], "font-size": ["20px"], margin: ["10px"], background: ["white"] };
@@ -156,4 +156,18 @@ test("CSS comments are not links", () => {
     const project = site();
     project.entries["css/style.css"].text += '\n/* body { background: url("velho.png"); } */\n';
     assert.deepEqual(brokenLinks(project), []);
+});
+
+test("each answer is counted by topic and by where it came from, never by its words", () => {
+    const project = site();
+    breakLink(project, "paginas/sobre.html", "../css/style.css", "style.css");
+    const findings = checkProject(project, { supports: () => true });
+    const kind = (question, language = "html", found = findings) => classify(answer(question, { findings: found, language }));
+    assert.deepEqual(kind("O que é margin?"), { topic: "css", source: "vocabulary" });
+    assert.deepEqual(kind("Como faço uma lista?", "python"), { topic: "python", source: "vocabulary" });
+    assert.deepEqual(kind("Como faço para perguntar o nome?", "python"), { topic: "python", source: "vocabulary" });
+    assert.deepEqual(kind("Por que minha página está sem cor?"), { topic: "files", source: "finding" });
+    assert.deepEqual(kind("Por que minha página está sem cor?", "html", []), { topic: "css", source: "lesson" });
+    assert.deepEqual(kind("Por que a imagem não aparece?", "html", []), { topic: "files", source: "lesson" });
+    assert.deepEqual(kind("qual é a capital da França?"), { topic: "unknown", source: "fallback" });
 });

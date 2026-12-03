@@ -779,3 +779,14 @@ body[data-screen="projects"] .studio-bit { width: 120px; }
         max-height: 75dvh;
     }
 }
+
+.bit-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 14px;
+}
+
+.bit-feedback .button { text-transform: none; }

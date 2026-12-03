@@ -22,7 +22,7 @@ const AUTH_STUB = `export async function requireUser() { return { uid: "ana" }; 
 const FIREBASE_STUB = `
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { connectFirestoreEmulator, getFirestore } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
-export { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
+export { collection, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
 const app = initializeApp({ projectId: "${PROJECT}" });
 export const db = getFirestore(app);
 connectFirestoreEmulator(db, "${HOST}", ${PORT}, { mockUserToken: { sub: "ana" } });

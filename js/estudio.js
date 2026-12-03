@@ -1,11 +1,12 @@
 // Estúdio Web: students build a small website with HTML and CSS, or a Python program, see it as
 // they type or run it, and download it. Projects are saved on this device, per student.
 import { requireUser } from "./auth.js";
-import { collection, db, doc, getDocs, runTransaction, serverTimestamp } from "./firebase.js";
+import { collection, db, doc, getDocs, increment, runTransaction, serverTimestamp, setDoc } from "./firebase.js";
 import { $, h, toast } from "./dom.js";
 import { createMascot } from "./mascot.js";
 import { runPython } from "./python.js";
-import { answer } from "./studio-bit.js";
+import { answer, classify } from "./studio-bit.js";
+import { countFeedback, countQuestion, sendCounts } from "./studio-stats.js";
 import { checkProject, isProblem } from "./studio-checks.js";
 import { IMAGES } from "./studio-images.js";
 import { previewDocument } from "./studio-preview.js";
@@ -918,7 +919,9 @@ function openPanel(open = panel.hidden) {
 const languageOfActive = () => ({ py: "python", css: "css" })[extensionOf(activePath ?? "")] ?? "html";
 
 function renderPanel() {
-    $("bit-answer").replaceChildren(...(lastAnswer ? renderAnswer(lastAnswer) : [h("p", { className: "muted", textContent: `Dica: ${TIPS[tip % TIPS.length]}` })]));
+    $("bit-answer").replaceChildren(...(lastAnswer
+        ? [...renderAnswer(lastAnswer), feedbackRow(lastAnswer)]
+        : [h("p", { className: "muted", textContent: `Dica: ${TIPS[tip % TIPS.length]}` })]));
     // What the answer already shows is not listed twice.
     const answered = new Set(lastAnswer?.kind === "findings" ? lastAnswer.ids : []);
     const others = findings.filter((finding) => !answered.has(finding.id));
@@ -968,9 +971,38 @@ function renderAnswer(reply) {
 function askBit(question) {
     refreshChecks();
     const reply = answer(question, { findings, language: languageOfActive() });
+    // Only the kind of question and of answer is counted, never the question (studio-stats.js).
+    const category = classify(reply);
+    countQuestion(localStorage, category);
+    sendCountsSoon();
     // Findings are shown with fresh positions whenever the panel redraws, so keep their ids, not copies.
     lastAnswer = reply.kind === "findings" ? { kind: "findings", ids: reply.findings.map((finding) => finding.id) } : reply;
+    lastAnswer = { ...lastAnswer, category, feedback: null };
     renderPanel();
+}
+
+// "Isso ajudou?" under each answer: one tap, counted with the kind of answer it was about.
+function feedbackRow(reply) {
+    if (reply.feedback) return h("p", { className: "bit-feedback muted", textContent: "Obrigado! Isso ajuda o Bit a melhorar." });
+    const choose = (helped) => {
+        reply.feedback = helped ? "yes" : "no";
+        countFeedback(localStorage, reply.category, helped);
+        sendCountsSoon();
+        renderPanel();
+    };
+    return h("div", { className: "bit-feedback" },
+        h("span", { className: "muted", textContent: "Isso ajudou?" }),
+        h("button", { className: "button is-ghost is-small", type: "button", textContent: "Ajudou", onclick: () => choose(true) }),
+        h("button", { className: "button is-ghost is-small", type: "button", textContent: "Não ajudou", onclick: () => choose(false) }));
+}
+
+let countsTimer = 0;
+function sendCountsSoon(delay = 5000) {
+    clearTimeout(countsTimer);
+    countsTimer = setTimeout(() => {
+        if (navigator.onLine === false) return;
+        sendCounts({ doc, setDoc, increment }, db, localStorage).catch(() => {}); // they wait for the next time
+    }, delay);
 }
 
 // Opens a file at a line, so the student sees what Bit is talking about.
@@ -1089,3 +1121,4 @@ const fromHash = location.hash.slice(1);
 if (fromHash && listProjects(localStorage, uid).some((item) => item.id === fromHash)) openProject(fromHash);
 else showProjects();
 syncNow({ everything: true });
+sendCountsSoon(0);

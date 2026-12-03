@@ -12,7 +12,7 @@ export {
     updateProfile
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 export {
-    collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc
+    collection, doc, getDoc, getDocs, increment, runTransaction, serverTimestamp, setDoc
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-lite.js";
 
 const app = initializeApp({

@@ -17,8 +17,8 @@ const AUTH_STUB = `export async function requireUser() { return { uid: localStor
 // tests/studio-sync-browser.test.mjs covers the account, on the emulator.
 const OFFLINE = "() => Promise.reject(new Error('offline in this test'))";
 const FIREBASE_STUB = `export const db = null;
-export const collection = () => null, doc = () => null, serverTimestamp = () => null;
-export const getDocs = ${OFFLINE}, runTransaction = ${OFFLINE};`;
+export const collection = () => null, doc = () => null, serverTimestamp = () => null, increment = () => null;
+export const getDocs = ${OFFLINE}, runTransaction = ${OFFLINE}, setDoc = ${OFFLINE};`;
 const BLUE = "rgb(47, 111, 228)"; // h1 color in the "site" template's css/style.css
 const RED = "rgb(255, 0, 0)";      // h1 color in the print-only stylesheet the first test adds
 
@@ -605,6 +605,27 @@ test("Ligar uses the page as it is when tapped, and does nothing once the page a
     await again.getByRole("button", { name: "Ligar" }).click();
     assert.equal((await editorText(page)).match(/<link rel="stylesheet"/g).length, 1);
     await page.locator(".toast", { hasText: "já foi resolvido" }).waitFor();
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("Bit counts only the kind of question and answer, and asks whether it helped", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Contagem");
+    await askBit(page, "O que é margin? Meu nome é Ana e estudo na Escola Azul");
+    await page.locator("#bit-answer h4", { hasText: "margin" }).waitFor();
+    await page.getByRole("button", { name: "Não ajudou" }).click();
+    await page.locator(".bit-feedback", { hasText: "Obrigado" }).waitFor();
+    await askBit(page, "qual é a capital da França?");
+    await page.locator("#bit-answer", { hasText: "Ainda não sei responder" }).waitFor();
+
+    const stored = await page.evaluate(() => localStorage.getItem("encoder-bit-stats"));
+    const week = Object.keys(JSON.parse(stored))[0];
+    assert.deepEqual(JSON.parse(stored)[week], {
+        topic_css: 1, source_vocabulary: 1, notHelped_vocabulary: 1, topic_unknown: 1, source_fallback: 1
+    });
+    assert.doesNotMatch(stored, /Ana|Escola|margin|capital|França/, "nothing the student typed is kept");
 
     assert.deepEqual(errors, []);
     await context.close();

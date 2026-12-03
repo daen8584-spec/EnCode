@@ -138,3 +138,26 @@ test("a project has only its fields, a name, at most 120 files and 10 recent sav
     await assertFails(projectDoc(as(ANA), ANA, "x".repeat(65)).set(live(1)));
     await assertSucceeds(projectDoc(as(ANA), ANA).set(live(1)));
 });
+
+// ---------- Bit's anonymous weekly counts ----------
+
+const stats = (db, week = "2026-W49") => db.collection("bitStats").doc(week);
+const add = (n) => firebase.firestore.FieldValue.increment(n);
+
+test("signed-in students can add to Bit's weekly counters, and nobody can read them", async () => {
+    await assertSucceeds(stats(as(ANA)).set({ topic_css: add(1), source_finding: add(1) }, { merge: true }));
+    await assertSucceeds(stats(as(BIA)).set({ topic_css: add(1), source_finding: add(1) }, { merge: true }));
+    await assertSucceeds(stats(as(BIA)).set({ helped_finding: add(3) }, { merge: true }));
+    await assertFails(stats(as(ANA)).get());
+    await assertFails(stats(env.unauthenticatedContext().firestore()).set({ topic_css: add(1) }, { merge: true }));
+    await assertFails(stats(as(ANA)).delete());
+});
+
+test("the counters hold only counts: known names, never less, at most 50 at a time", async () => {
+    await assertSucceeds(stats(as(ANA)).set({ topic_html: add(1) }, { merge: true }));
+    await assertFails(stats(as(ANA)).set({ question: "Como faço uma lista?" }, { merge: true }));
+    await assertFails(stats(as(ANA)).set({ topic_html: add(-1) }, { merge: true }));
+    await assertFails(stats(as(ANA)).set({ topic_html: add(51) }, { merge: true }));
+    await assertFails(stats(as(ANA)).set({ topic_html: "muitos" }, { merge: true }));
+    await assertFails(stats(as(ANA), "semana-1").set({ topic_html: add(1) }, { merge: true }));
+});

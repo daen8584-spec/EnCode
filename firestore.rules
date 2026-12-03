@@ -46,7 +46,47 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    // Anonymous weekly counts of what students ask Bit in Estúdio Web (js/studio-stats.js): only
+    // counters, never question text, code or who asked. Signed-in students can add to them;
+    // nobody can read them from the site.
+    match /bitStats/{week} {
+      allow read, delete: if false;
+      allow create: if request.auth != null
+        && week.matches('^[0-9]{4}-W[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(BIT_COUNTERS())
+        && bitCountersAdd({});
+      allow update: if request.auth != null
+        && request.resource.data.keys().hasOnly(BIT_COUNTERS())
+        && bitCountersAdd(resource.data);
+    }
   }
+}
+
+function BIT_COUNTERS() {
+  return ['topic_html', 'topic_css', 'topic_python', 'topic_files', 'topic_unknown',
+    'source_vocabulary', 'source_lesson', 'source_finding', 'source_fallback',
+    'helped_vocabulary', 'helped_lesson', 'helped_finding', 'helped_fallback',
+    'notHelped_vocabulary', 'notHelped_lesson', 'notHelped_finding', 'notHelped_fallback'];
+}
+
+// Every counter only grows, by at most 50 in one write. `before` is {} for a new week.
+function bitCounterAdds(name, before) {
+  let now = request.resource.data.get(name, 0);
+  let was = before.get(name, 0);
+  return now is int && now >= was && now <= was + 50;
+}
+
+function bitCountersAdd(before) {
+  return bitCounterAdds('topic_html', before) && bitCounterAdds('topic_css', before)
+    && bitCounterAdds('topic_python', before) && bitCounterAdds('topic_files', before)
+    && bitCounterAdds('topic_unknown', before) && bitCounterAdds('source_vocabulary', before)
+    && bitCounterAdds('source_lesson', before) && bitCounterAdds('source_finding', before)
+    && bitCounterAdds('source_fallback', before) && bitCounterAdds('helped_vocabulary', before)
+    && bitCounterAdds('helped_lesson', before) && bitCounterAdds('helped_finding', before)
+    && bitCounterAdds('helped_fallback', before) && bitCounterAdds('notHelped_vocabulary', before)
+    && bitCounterAdds('notHelped_lesson', before) && bitCounterAdds('notHelped_finding', before)
+    && bitCounterAdds('notHelped_fallback', before);
 }
 
 function isLiveProject(data) {

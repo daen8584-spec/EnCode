@@ -158,6 +158,20 @@ Questions typed to Bit (`studio-bit.js`) are answered from the lessons and the p
 ("Por que minha página está sem cor?") leads with what Bit found on that topic, or says it found
 nothing and suggests the closest lesson; "Como faço…?" is matched to the lesson word that does it.
 
+### What Bit counts
+
+To see how often Bit fails to help, and on which topics, Estúdio keeps anonymous weekly counts
+(`js/studio-stats.js`). Each question adds one to a topic (`html`, `css`, `python`, `files` for links
+between files, or `unknown`) and one to where the answer came from (`vocabulary`, `lesson`, `finding`
+or `fallback`, Bit's "não sei responder"). Under each answer, **Ajudou** / **Não ajudou** add one to
+`helped_<source>` or `notHelped_<source>`; no answer means unknown, not helped.
+
+The counts wait on the device as numbers and are added to `bitStats/{week}` (an ISO week, like
+`2026-W49`). Nothing else is kept: not the question, code, file names, the student's id or the time.
+The rules allow only those counter names, only growing, and nobody can read them from the site; read
+them in the Firebase console. Firestore's Data Access audit logs, which would record who wrote, are off
+by default; keep them off for this collection.
+
 The editor is CodeMirror 6, bundled into one file that only `estudio.html` loads. To rebuild it
 after changing `tools/codemirror/package.json` or `entry.js`:
 
