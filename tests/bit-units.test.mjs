@@ -158,16 +158,18 @@ test("CSS comments are not links", () => {
     assert.deepEqual(brokenLinks(project), []);
 });
 
-test("each answer is counted by topic and by where it came from, never by its words", () => {
+test("the topic comes from the question itself, so questions Bit cannot answer still have one", () => {
     const project = site();
     breakLink(project, "paginas/sobre.html", "../css/style.css", "style.css");
     const findings = checkProject(project, { supports: () => true });
-    const kind = (question, language = "html", found = findings) => classify(answer(question, { findings: found, language }));
+    const kind = (question, language = "html", found = findings) => classify(answer(question, { findings: found, language }), question, language);
     assert.deepEqual(kind("O que é margin?"), { topic: "css", source: "vocabulary" });
     assert.deepEqual(kind("Como faço uma lista?", "python"), { topic: "python", source: "vocabulary" });
+    assert.deepEqual(kind("Como faço uma lista?", "html"), { topic: "html", source: "vocabulary" });
     assert.deepEqual(kind("Como faço para perguntar o nome?", "python"), { topic: "python", source: "vocabulary" });
-    assert.deepEqual(kind("Por que minha página está sem cor?"), { topic: "files", source: "finding" });
-    assert.deepEqual(kind("Por que minha página está sem cor?", "html", []), { topic: "css", source: "lesson" });
-    assert.deepEqual(kind("Por que a imagem não aparece?", "html", []), { topic: "files", source: "lesson" });
+    assert.deepEqual(kind("Por que minha página está sem cor?"), { topic: "css", source: "finding" });
+    assert.deepEqual(kind("meu link para sobre.html não abre", "html", []), { topic: "files", source: "lesson" });
+    assert.deepEqual(kind("como faço uma tabela com colunas?"), { topic: "html", source: "fallback" });
+    assert.deepEqual(kind("por que meu programa trava?", "python", []), { topic: "python", source: "lesson" });
     assert.deepEqual(kind("qual é a capital da França?"), { topic: "unknown", source: "fallback" });
 });

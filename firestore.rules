@@ -64,10 +64,14 @@ service cloud.firestore {
 }
 
 function BIT_COUNTERS() {
-  return ['topic_html', 'topic_css', 'topic_python', 'topic_files', 'topic_unknown',
-    'source_vocabulary', 'source_lesson', 'source_finding', 'source_fallback',
-    'helped_vocabulary', 'helped_lesson', 'helped_finding', 'helped_fallback',
-    'notHelped_vocabulary', 'notHelped_lesson', 'notHelped_finding', 'notHelped_fallback'];
+  return [
+    'topic_html', 'topic_css', 'topic_python', 'topic_files', 'topic_unknown', 'source_vocabulary',
+    'source_lesson', 'source_finding', 'source_fallback', 'fallback_html', 'fallback_css',
+    'fallback_python', 'fallback_files', 'fallback_unknown', 'helped_html', 'helped_css',
+    'helped_python', 'helped_files', 'helped_unknown', 'notHelped_html', 'notHelped_css',
+    'notHelped_python', 'notHelped_files', 'notHelped_unknown', 'notHelpedSource_vocabulary',
+    'notHelpedSource_lesson', 'notHelpedSource_finding', 'notHelpedSource_fallback'
+  ];
 }
 
 // Every counter only grows, by at most 50 in one write. `before` is {} for a new week.
@@ -78,15 +82,34 @@ function bitCounterAdds(name, before) {
 }
 
 function bitCountersAdd(before) {
-  return bitCounterAdds('topic_html', before) && bitCounterAdds('topic_css', before)
-    && bitCounterAdds('topic_python', before) && bitCounterAdds('topic_files', before)
-    && bitCounterAdds('topic_unknown', before) && bitCounterAdds('source_vocabulary', before)
-    && bitCounterAdds('source_lesson', before) && bitCounterAdds('source_finding', before)
-    && bitCounterAdds('source_fallback', before) && bitCounterAdds('helped_vocabulary', before)
-    && bitCounterAdds('helped_lesson', before) && bitCounterAdds('helped_finding', before)
-    && bitCounterAdds('helped_fallback', before) && bitCounterAdds('notHelped_vocabulary', before)
-    && bitCounterAdds('notHelped_lesson', before) && bitCounterAdds('notHelped_finding', before)
-    && bitCounterAdds('notHelped_fallback', before);
+  return bitCounterAdds('topic_html', before)
+    && bitCounterAdds('topic_css', before)
+    && bitCounterAdds('topic_python', before)
+    && bitCounterAdds('topic_files', before)
+    && bitCounterAdds('topic_unknown', before)
+    && bitCounterAdds('source_vocabulary', before)
+    && bitCounterAdds('source_lesson', before)
+    && bitCounterAdds('source_finding', before)
+    && bitCounterAdds('source_fallback', before)
+    && bitCounterAdds('fallback_html', before)
+    && bitCounterAdds('fallback_css', before)
+    && bitCounterAdds('fallback_python', before)
+    && bitCounterAdds('fallback_files', before)
+    && bitCounterAdds('fallback_unknown', before)
+    && bitCounterAdds('helped_html', before)
+    && bitCounterAdds('helped_css', before)
+    && bitCounterAdds('helped_python', before)
+    && bitCounterAdds('helped_files', before)
+    && bitCounterAdds('helped_unknown', before)
+    && bitCounterAdds('notHelped_html', before)
+    && bitCounterAdds('notHelped_css', before)
+    && bitCounterAdds('notHelped_python', before)
+    && bitCounterAdds('notHelped_files', before)
+    && bitCounterAdds('notHelped_unknown', before)
+    && bitCounterAdds('notHelpedSource_vocabulary', before)
+    && bitCounterAdds('notHelpedSource_lesson', before)
+    && bitCounterAdds('notHelpedSource_finding', before)
+    && bitCounterAdds('notHelpedSource_fallback', before);
 }
 
 function isLiveProject(data) {

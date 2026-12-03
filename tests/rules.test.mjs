@@ -147,7 +147,7 @@ const add = (n) => firebase.firestore.FieldValue.increment(n);
 test("signed-in students can add to Bit's weekly counters, and nobody can read them", async () => {
     await assertSucceeds(stats(as(ANA)).set({ topic_css: add(1), source_finding: add(1) }, { merge: true }));
     await assertSucceeds(stats(as(BIA)).set({ topic_css: add(1), source_finding: add(1) }, { merge: true }));
-    await assertSucceeds(stats(as(BIA)).set({ helped_finding: add(3) }, { merge: true }));
+    await assertSucceeds(stats(as(BIA)).set({ helped_css: add(3) }, { merge: true }));
     await assertFails(stats(as(ANA)).get());
     await assertFails(stats(env.unauthenticatedContext().firestore()).set({ topic_css: add(1) }, { merge: true }));
     await assertFails(stats(as(ANA)).delete());
@@ -156,6 +156,7 @@ test("signed-in students can add to Bit's weekly counters, and nobody can read t
 test("the counters hold only counts: known names, never less, at most 50 at a time", async () => {
     await assertSucceeds(stats(as(ANA)).set({ topic_html: add(1) }, { merge: true }));
     await assertFails(stats(as(ANA)).set({ question: "Como faço uma lista?" }, { merge: true }));
+    await assertFails(stats(as(ANA)).set({ helped_vocabulary: add(1) }, { merge: true }), "names from before topics were counted");
     await assertFails(stats(as(ANA)).set({ topic_html: add(-1) }, { merge: true }));
     await assertFails(stats(as(ANA)).set({ topic_html: add(51) }, { merge: true }));
     await assertFails(stats(as(ANA)).set({ topic_html: "muitos" }, { merge: true }));

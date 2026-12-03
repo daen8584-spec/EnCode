@@ -161,16 +161,26 @@ nothing and suggests the closest lesson; "Como faço…?" is matched to the less
 ### What Bit counts
 
 To see how often Bit fails to help, and on which topics, Estúdio keeps anonymous weekly counts
-(`js/studio-stats.js`). Each question adds one to a topic (`html`, `css`, `python`, `files` for links
-between files, or `unknown`) and one to where the answer came from (`vocabulary`, `lesson`, `finding`
-or `fallback`, Bit's "não sei responder"). Under each answer, **Ajudou** / **Não ajudou** add one to
-`helped_<source>` or `notHelped_<source>`; no answer means unknown, not helped.
+(`js/studio-stats.js`). The topic is read from the question's own words on the device (`html`,
+`css`, `python`, `files` for links between files, or `unknown` when the wording gives no clue), so
+a question Bit could not answer still has one. Each question adds one to:
+
+- `topic_<topic>`: every question, the denominator;
+- `source_<source>`: where the answer came from (`vocabulary`, `lesson`, `finding` or `fallback`);
+- `fallback_<topic>`: questions Bit could not answer, so a week can say "Bit fell back on 8 of 40
+  `files` questions".
+
+Under each answer, **Ajudou** adds one to `helped_<topic>`; **Não ajudou** adds one to
+`notHelped_<topic>` and to `notHelpedSource_<source>` (say, a lesson link that did not help). No tap
+counts nothing: silence says neither yes nor no, so read the votes apart from the totals.
 
 The counts wait on the device as numbers and are added to `bitStats/{week}` (an ISO week, like
-`2026-W49`). Nothing else is kept: not the question, code, file names, the student's id or the time.
-The rules allow only those counter names, only growing, and nobody can read them from the site; read
-them in the Firebase console. Firestore's Data Access audit logs, which would record who wrote, are off
-by default; keep them off for this collection.
+`2026-W49`), at most 50 per counter in one write, by one sender at a time. Nothing else is kept: not
+the question, code, file names, the student's id or the time. The rules allow only those counter
+names, only growing, and nobody can read them from the site; read them in the Firebase console.
+Firestore's Data Access audit logs, which would record who wrote, are off by default; keep them off
+for this collection. The counts are approximate: a tab that closes right after a send, before it
+forgets what it sent, sends it again the next time.
 
 The editor is CodeMirror 6, bundled into one file that only `estudio.html` loads. To rebuild it
 after changing `tools/codemirror/package.json` or `entry.js`:

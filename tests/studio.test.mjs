@@ -623,7 +623,8 @@ test("Bit counts only the kind of question and answer, and asks whether it helpe
     const stored = await page.evaluate(() => localStorage.getItem("encoder-bit-stats"));
     const week = Object.keys(JSON.parse(stored))[0];
     assert.deepEqual(JSON.parse(stored)[week], {
-        topic_css: 1, source_vocabulary: 1, notHelped_vocabulary: 1, topic_unknown: 1, source_fallback: 1
+        topic_css: 1, source_vocabulary: 1, notHelped_css: 1, notHelpedSource_vocabulary: 1,
+        topic_unknown: 1, source_fallback: 1, fallback_unknown: 1
     });
     assert.doesNotMatch(stored, /Ana|Escola|margin|capital|França/, "nothing the student typed is kept");
 

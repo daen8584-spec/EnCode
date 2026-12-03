@@ -41,37 +41,63 @@ const read = async (week) => {
 test("counts wait on the device as numbers only, and are added to the week's counters", async () => {
     const storage = memoryStorage();
     const day = new Date("2026-12-02T15:00:00");
-    countQuestion(storage, { topic: "css", source: "finding" }, day);
-    countQuestion(storage, { topic: "css", source: "finding" }, day);
+    countQuestion(storage, { topic: "files", source: "finding" }, day);
+    countQuestion(storage, { topic: "files", source: "fallback" }, day);
     countQuestion(storage, { topic: "unknown", source: "fallback" }, day);
-    countFeedback(storage, { source: "finding" }, true, day);
-    countFeedback(storage, { source: "fallback" }, false, day);
+    countFeedback(storage, { topic: "files", source: "finding" }, true, day);
+    countFeedback(storage, { topic: "files", source: "lesson" }, false, day);
 
-    // Only counter names and numbers are stored.
-    assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), {
-        "2026-W49": { topic_css: 2, source_finding: 2, topic_unknown: 1, source_fallback: 1, helped_finding: 1, notHelped_fallback: 1 }
-    });
+    const expected = {
+        topic_files: 2, source_finding: 1, source_fallback: 2, fallback_files: 1, topic_unknown: 1, fallback_unknown: 1,
+        helped_files: 1, notHelped_files: 1, notHelpedSource_lesson: 1
+    };
+    assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), { "2026-W49": expected });
 
     await sendCounts({ doc, setDoc, increment }, db, storage);
-    assert.deepEqual(await read("2026-W49"), { topic_css: 2, source_finding: 2, topic_unknown: 1, source_fallback: 1, helped_finding: 1, notHelped_fallback: 1 });
+    assert.deepEqual(await read("2026-W49"), expected);
     assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), {});
 
     // A second device adds to the same week.
     const other = memoryStorage();
-    countQuestion(other, { topic: "css", source: "vocabulary" }, day);
+    countQuestion(other, { topic: "files", source: "vocabulary" }, day);
     await sendCounts({ doc, setDoc, increment }, db, other);
-    assert.equal((await read("2026-W49")).topic_css, 3);
+    assert.equal((await read("2026-W49")).topic_files, 3);
+});
+
+test("75 questions saved offline all reach the account, in writes of at most 50", async () => {
+    const storage = memoryStorage();
+    const day = new Date("2026-12-02T15:00:00");
+    for (let i = 0; i < 75; i++) countQuestion(storage, { topic: "css", source: "vocabulary" }, day);
+    assert.equal(JSON.parse(storage.getItem("encoder-bit-stats"))["2026-W49"].topic_css, 75);
+    await sendCounts({ doc, setDoc, increment }, db, storage);
+    assert.equal((await read("2026-W49")).topic_css, 75);
+    assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), {});
+});
+
+test("two sends at the same time add each question once", async () => {
+    const storage = memoryStorage();
+    countQuestion(storage, { topic: "html", source: "vocabulary" }, new Date("2026-12-02T15:00:00"));
+    await Promise.all([
+        sendCounts({ doc, setDoc, increment }, db, storage),
+        sendCounts({ doc, setDoc, increment }, db, storage)
+    ]);
+    assert.equal((await read("2026-W49")).topic_html, 1);
+    assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), {});
 });
 
 test("a question asked while counts are being sent is not lost", async () => {
     const storage = memoryStorage();
     const day = new Date("2026-12-02T15:00:00");
     countQuestion(storage, { topic: "html", source: "vocabulary" }, day);
+    let asked = false;
     const slowSet = async (...args) => {
-        countQuestion(storage, { topic: "html", source: "vocabulary" }, day); // asked during the send
+        if (!asked) {
+            asked = true;
+            countQuestion(storage, { topic: "html", source: "vocabulary" }, day); // asked during the send
+        }
         return setDoc(...args);
     };
     await sendCounts({ doc, setDoc: slowSet, increment }, db, storage);
-    assert.equal((await read("2026-W49")).topic_html, 1);
-    assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), { "2026-W49": { topic_html: 1, source_vocabulary: 1 } });
+    assert.equal((await read("2026-W49")).topic_html, 2, "sent in the same round, right after");
+    assert.deepEqual(JSON.parse(storage.getItem("encoder-bit-stats")), {});
 });

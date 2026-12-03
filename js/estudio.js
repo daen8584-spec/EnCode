@@ -972,7 +972,7 @@ function askBit(question) {
     refreshChecks();
     const reply = answer(question, { findings, language: languageOfActive() });
     // Only the kind of question and of answer is counted, never the question (studio-stats.js).
-    const category = classify(reply);
+    const category = classify(reply, question, languageOfActive());
     countQuestion(localStorage, category);
     sendCountsSoon();
     // Findings are shown with fresh positions whenever the panel redraws, so keep their ids, not copies.

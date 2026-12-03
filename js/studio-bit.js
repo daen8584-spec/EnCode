@@ -137,21 +137,44 @@ export function answer(question, { findings = [], language = "html" } = {}) {
 
 // What a question was about and where Bit's answer came from, for the anonymous weekly counts
 // (studio-stats.js). Only these categories are counted, never the question itself.
-//   topic:  "html", "css", "python", "files" (links between files) or "unknown"
+//   topic:  "html", "css", "python", "files" (links between files) or "unknown", read from the
+//           question's own words, so a question Bit could not answer still has its topic
 //   source: "vocabulary" (a word card or a short built-in answer), "lesson" (only a lesson to read),
 //           "finding" (something Bit found in the project) or "fallback" (no answer)
+const QUESTION_TOPICS = [
+    [/\blink\b|caminho|pasta|arquivo|\bhref\b|\bsrc\b|\.\.\/|imagem|foto|figura|outra pagina|\w\.(html|css|png|webp)\b/, "files"],
+    [/python|\w\.py\b|\bprint\b|\binput\b|\bdef\b|funcao|variavel|\bimport|programa|executar|rodar|laco|repetir|\bwhile\b|\belif\b/, "python"],
+    [/\bcss\b|\bcor\b|cores|fundo|letra|fonte|estilo|margem|margin|padding|espaco|borda|centraliz|tamanho|negrito|largura|arredond/, "css"],
+    [/\bhtml\b|\btag\b|titulo|paragrafo|botao|tabela|formulario|menu|cabecalho|rodape|<[a-z]|\bh[1-6]\b|\bdiv\b|\bul\b/, "html"]
+];
 const FINDING_TOPICS = { style: "css", html: "html", python: "python", image: "files", page: "files" };
 
-export function classify(reply) {
+// `language` is the open file's, for words that mean different things in each ("lista").
+export function questionTopic(question, language = "html") {
+    const text = fold(question);
+    const topic = QUESTION_TOPICS.find(([pattern]) => pattern.test(text))?.[1];
+    if (topic) return topic;
+    return /lista/.test(text) ? (language === "python" ? "python" : "html") : null;
+}
+
+function answerTopic(reply) {
     switch (reply.kind) {
-        case "term": return { topic: reply.entry.language, source: "vocabulary" };
-        case "extra": return { topic: reply.answer.language, source: "vocabulary" };
+        case "term": return reply.entry.language;
+        case "extra": return reply.answer.language;
         case "findings": {
             const [first] = reply.findings;
-            const files = first.kind === "broken-link" || first.kind === "unstyled-page";
-            return { topic: files ? "files" : FINDING_TOPICS[first.topic] ?? "unknown", source: "finding" };
+            return first.kind === "broken-link" || first.kind === "unstyled-page" ? "files" : FINDING_TOPICS[first.topic];
         }
-        case "nothing-found": return { topic: FINDING_TOPICS[reply.topic] ?? "unknown", source: "lesson" };
-        default: return { topic: "unknown", source: "fallback" };
+        case "nothing-found": return FINDING_TOPICS[reply.topic];
+        default: return null;
     }
+}
+
+const SOURCES = { term: "vocabulary", extra: "vocabulary", findings: "finding", "nothing-found": "lesson" };
+
+export function classify(reply, question = "", language = "html") {
+    return {
+        topic: questionTopic(question, language) ?? answerTopic(reply) ?? "unknown",
+        source: SOURCES[reply.kind] ?? "fallback"
+    };
 }
