@@ -431,6 +431,7 @@ test("the theme picked in Perfil holds on every page from the first paint, the v
     await page.locator("#theme-form label", { hasText: "Escuro" }).click();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
     assert.ok(isDark(await background()), "Escuro darkens the page at once");
+    assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), "#24264d", "and the title bar with it");
     await check(tour, "theme-dark-profile");
 
     // Another tab follows; a new page starts dark.
@@ -454,6 +455,7 @@ test("the theme picked in Perfil holds on every page from the first paint, the v
     await page.emulateMedia({ colorScheme: "dark" });
     await page.locator("#theme-form label", { hasText: "Claro" }).click();
     assert.ok(!isDark(await background()), "Claro stays light on a dark device");
+    assert.equal(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content), "#f4f7fc", "the title bar too");
     await other.waitForFunction(() => document.documentElement.dataset.theme === "light");
     await page.locator("#theme-form label", { hasText: "Sistema" }).click();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined);
@@ -461,4 +463,36 @@ test("the theme picked in Perfil holds on every page from the first paint, the v
     await other.waitForFunction(() => document.documentElement.dataset.theme === undefined);
     await context.close();
     finish(tour);
+});
+
+test("the browser's title bar matches the top of each page, in the light and dark themes", async () => {
+    const pages = [["/", false], ["/login.html", false], ["/signup.html", false], ["/404.html", false], ["/estilo.html", false],
+        ["/dashboard.html#home", true], ["/lessons.html?track=python", true], ["/lesson.html?id=py-1", true], ["/estudio.html", true]];
+    const hex = (rgb) => rgb.map((value) => value.toString(16).padStart(2, "0")).join("");
+    const problems = [];
+    for (const [screen, dark] of [["phone", false], ["phone", true], ["laptop", false], ["laptop", true]]) {
+        for (const [path, signedIn] of pages) {
+            const tour = await visit(screen, { signedIn, data: signedIn ? STUDENT() : null, dark });
+            const { page } = tour;
+            await page.goto(base + path);
+            await page.waitForLoadState("networkidle");
+            await page.waitForTimeout(500);
+            const bar = await page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.content);
+            const width = page.viewportSize().width;
+            const pixel = await page.screenshot({ clip: { x: Math.round(width / 2), y: 1, width: 1, height: 1 } });
+            const top = await page.evaluate(async (png) => {
+                const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+                const canvas = new OffscreenCanvas(1, 1);
+                const context = canvas.getContext("2d");
+                context.drawImage(image, 0, 0);
+                return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+            }, pixel.toString("base64"));
+            const wanted = bar ? bar.match(/[\da-f]{2}/gi).map((part) => parseInt(part, 16)) : null;
+            if (!wanted || wanted.some((value, i) => Math.abs(value - top[i]) > 12)) {
+                problems.push(`${screen} ${dark ? "dark" : "light"} ${path}: title bar ${bar}, top of page #${hex(top)}`);
+            }
+            await tour.context.close();
+        }
+    }
+    assert.deepEqual(problems, []);
 });

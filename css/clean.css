@@ -87,7 +87,8 @@
 }
 
 /* ---------- page and type ---------- */
-body, body.home, body.guide, body:has(.lesson), body:has(.map), body:has(.shell) {
+/* The Estúdio keeps its own frame colour and type (css/estudio.css). */
+body:not(.studio), body.home, body.guide, body:has(.lesson), body:has(.map), body:has(.shell) {
     background: var(--bg) !important;
     color: var(--text);
     font-family: var(--font);

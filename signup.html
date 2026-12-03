@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <meta name="theme-color" content="#7fc2eb" data-light="#7fc2eb" data-dark="#162047">
     <script>
         // The theme chosen in Perfil, set before anything is drawn so no page flashes the other one.
         // Kept in step across open tabs. js/theme.js changes it.
@@ -13,12 +14,21 @@
                 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
                 else delete document.documentElement.dataset.theme;
             };
+            // The browser's title bar takes the colour at the top of the page, in the theme on screen.
+            const bar = document.querySelector('meta[name="theme-color"]');
+            const system = matchMedia("(prefers-color-scheme: dark)");
+            const paintBar = () => {
+                const theme = document.documentElement.dataset.theme;
+                if (bar) bar.content = theme === "dark" || (!theme && system.matches) ? bar.dataset.dark : bar.dataset.light;
+            };
             apply();
+            paintBar();
+            new MutationObserver(paintBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+            system.addEventListener("change", paintBar);
             addEventListener("storage", (event) => { if (event.key === "encoder-theme" || event.key === null) apply(); });
         })();
     </script>
     <meta name="description" content="Crie sua conta gratuita no EnCoder e aprenda HTML, CSS e Python.">
-    <meta name="theme-color" content="#15203f">
     <title>Criar conta | EnCoder</title>
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
