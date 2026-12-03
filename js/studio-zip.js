@@ -85,6 +85,9 @@ export function zip(entries, date = new Date()) {
     return out;
 }
 
+// The bytes of a base64 data: URL, for images the student brought in.
+const bytesOf = (dataUrl) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (char) => char.charCodeAt(0));
+
 // The project as a ZIP, inside one folder named after it. `fetchAsset(asset)` returns an image's bytes.
 export async function zipProject(project, folderName, fetchAsset) {
     const encoder = new TextEncoder();
@@ -93,7 +96,7 @@ export async function zipProject(project, folderName, fetchAsset) {
         const full = `${folderName}/${path}`;
         if (entry.type === "folder") entries.push({ path: `${full}/`, data: null });
         else if (entry.type === "file") entries.push({ path: full, data: encoder.encode(entry.text) });
-        else entries.push({ path: full, data: await fetchAsset(entry.asset) });
+        else entries.push({ path: full, data: entry.data ? bytesOf(entry.data) : await fetchAsset(entry.asset) });
     }
     return zip(entries);
 }

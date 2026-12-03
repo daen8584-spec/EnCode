@@ -11,9 +11,9 @@ import { checkProject, isProblem } from "./studio-checks.js";
 import { IMAGES } from "./studio-images.js";
 import { previewDocument } from "./studio-preview.js";
 import {
-    MAX_PROJECT_BYTES, ProjectError, TEMPLATES, addFile, addFolder, addImage, childrenOf, cleanName,
-    extensionOf, folderOf, foldersFor, fromTemplate, has, isFolder, moveTo, nameOf, pagesOf, pythonFilesOf, remove, resolve,
-    setName, setText, sizeOf
+    MAX_PROJECT_BYTES, ProjectError, TEMPLATES, addFile, addFolder, addImage, addOwnImage, bytesLeft, childrenOf, cleanName,
+    extensionOf, folderOf, foldersFor, freeName, fromTemplate, has, imageSource, isFolder, moveTo, nameOf, pagesOf,
+    pythonFilesOf, remove, resolve, setName, setText, sizeOf
 } from "./studio-project.js";
 import { deleteProject, deviceStore, listProjects, loadProject, saveProject } from "./studio-store.js";
 import { isClean, syncAll, syncOf, syncProject, tooBigToSync } from "./studio-sync.js";
@@ -392,6 +392,84 @@ async function newImage() {
     speak(`Para mostrar a imagem numa página, use <img src="${path}" alt="...">. Se a página estiver em outra pasta, comece com ../`);
 }
 
+// ---------- files from the device ----------
+
+const TEXT_FILES = ["html", "css", "py"];
+const PHOTO_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+const kb = (bytes) => `${Math.max(1, Math.round(bytes / 1000))} KB`;
+
+const readAsDataUrl = (blob) => new Promise((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result);
+    reader.onerror = () => fail(reader.error);
+    reader.readAsDataURL(blob);
+});
+
+// A data: URL of the picture that fits in `room` bytes: the file as it is when it is small already,
+// otherwise redrawn smaller (photos stay JPEG or WebP; PNG and GIF become WebP only if PNG is too big).
+// Returns null when even a small version does not fit.
+async function fitImage(file, room) {
+    const kind = PHOTO_TYPES[file.type];
+    const bitmap = await createImageBitmap(file);
+    const largest = Math.max(bitmap.width, bitmap.height);
+    const asIs = await readAsDataUrl(file);
+    if (asIs.length + 64 <= room && largest <= 1600) return { data: asIs, kind };
+    const formats = kind === "jpg" ? [["image/jpeg", "jpg"]] : kind === "webp" ? [["image/webp", "webp"]] : [["image/png", "png"], ["image/webp", "webp"]];
+    for (const side of [1280, 960, 720, 540, 400, 280]) {
+        const scale = Math.min(1, side / largest);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        for (const [type, extension] of formats) {
+            for (const quality of type === "image/png" ? [undefined] : [0.85, 0.7]) {
+                const data = canvas.toDataURL(type, quality);
+                if (!data.startsWith(`data:${type}`)) continue; // a browser that cannot write this type
+                if (data.length + 64 <= room) return { data, kind: extension, resized: true };
+            }
+        }
+    }
+    return null;
+}
+
+// Brings files from the device into the open project: HTML, CSS and Python as files, pictures as images.
+async function importFiles(files) {
+    if (!project || !files.length) return;
+    const folder = targetFolder();
+    const added = [];
+    const problems = [];
+    for (const file of files) {
+        const extension = extensionOf(file.name.toLowerCase());
+        const stem = cleanName(file.name.replace(/\.[^.]*$/, "")) || "arquivo";
+        try {
+            if (TEXT_FILES.includes(extension)) {
+                const text = await file.text();
+                if (text.length > bytesLeft(project)) throw new ProjectError(`não cabe: o projeto só tem ${kb(bytesLeft(project))} livres.`);
+                added.push(addFile(project, folder, freeName(project, folder, `${stem}.${extension}`), text));
+            } else if (PHOTO_TYPES[file.type]) {
+                const picture = await fitImage(file, bytesLeft(project));
+                if (!picture) throw new ProjectError(`é grande demais para os ${kb(bytesLeft(project))} livres no projeto.`);
+                added.push(addOwnImage(project, folder, freeName(project, folder, `${stem}.${picture.kind}`), picture.data));
+            } else {
+                throw new ProjectError("o Estúdio aceita .html, .css, .py e imagens .png, .jpg, .webp ou .gif.");
+            }
+        } catch (error) {
+            if (!(error instanceof ProjectError) && !(error instanceof DOMException)) console.error(error);
+            problems.push(`${file.name}: ${error instanceof ProjectError ? error.message : "não consegui abrir este arquivo."}`);
+        }
+    }
+    if (added.length) {
+        changed();
+        openFile(added[0]);
+    }
+    for (const problem of problems) toast(problem, "error");
+    if (added.length === 1 && project.entries[added[0]].type === "image") {
+        speak(`Pronto! Para mostrar a imagem numa página, use <img src="${added[0]}" alt="...">. Se a página estiver em outra pasta, comece com ../`);
+    } else if (added.length) {
+        toast(added.length === 1 ? `${added[0]} adicionado.` : `${added.length} arquivos adicionados.`, "success");
+    }
+}
+
 // ---------- editor ----------
 
 const editorTheme = EditorView.theme({
@@ -495,7 +573,7 @@ function showActive() {
         renderSymbols(extensionOf(activePath));
         showPosition();
     } else if (entry?.type === "image") {
-        $("image-view-img").src = entry.asset;
+        $("image-view-img").src = imageSource(entry, location.origin);
         $("image-view-caption").textContent = activePath;
     }
     renderFiles();
@@ -1182,6 +1260,24 @@ $("save-download").addEventListener("click", download);
 $("add-file").addEventListener("click", newFile);
 $("add-folder").addEventListener("click", newFolder);
 $("add-image").addEventListener("click", newImage);
+$("import-files").addEventListener("click", () => $("import-input").click());
+$("import-input").addEventListener("change", async ({ target }) => {
+    await importFiles([...target.files]);
+    target.value = ""; // the same file can be picked again
+});
+// On a computer, files can also be dropped on the Arquivos column.
+const filesPane = $("pane-files");
+filesPane.addEventListener("dragover", (event) => {
+    if (!project || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    filesPane.classList.add("is-dropping");
+});
+filesPane.addEventListener("dragleave", (event) => { if (!filesPane.contains(event.relatedTarget)) filesPane.classList.remove("is-dropping"); });
+filesPane.addEventListener("drop", (event) => {
+    event.preventDefault();
+    filesPane.classList.remove("is-dropping");
+    importFiles([...event.dataTransfer.files]);
+});
 $("reload").addEventListener("click", () => { previewHash = ""; renderPreview(); });
 $("run").addEventListener("click", runProgram);
 $("stop").addEventListener("click", stopProgram);

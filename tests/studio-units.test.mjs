@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-    ProjectError, addFile, addFolder, addImage, childrenOf, cleanName, foldersFor, fromTemplate, moveTo, newProject, pagesOf,
+    MAX_PROJECT_BYTES, ProjectError, addFile, addFolder, addImage, addOwnImage, childrenOf, cleanName, foldersFor, freeName, fromTemplate,
+    imageSource, moveTo, newProject, pagesOf,
     pythonFilesOf, remove, rename, resolve
 } from "../js/studio-project.js";
 import { deleteProject, listProjects, loadProject, saveProject } from "../js/studio-store.js";
@@ -121,3 +122,32 @@ test("the ZIP opens with a standard tool, folders and accents included", async (
     assert.deepEqual(readFileSync(join(dir, "meu-site/imagens/bit.webp")), readFileSync(new URL("../assets/mascot.webp", import.meta.url)));
 });
 
+
+// A 1x1 red PNG, as a page would hand it over after reading a file from the device.
+const RED_DOT = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+test("images from the device are kept in the project and go into the ZIP", async () => {
+    const project = fromTemplate("Meu Site", "site");
+    assert.equal(addOwnImage(project, "imagens", "ponto.jpg", RED_DOT), "imagens/ponto.png", "the name follows the picture's real type");
+    assert.equal(freeName(project, "imagens", "ponto.png"), "ponto-2.png");
+    assert.equal(addOwnImage(project, "imagens", freeName(project, "imagens", "ponto.png"), RED_DOT), "imagens/ponto-2.png");
+    assert.equal(imageSource(project.entries["imagens/ponto.png"], "https://site"), RED_DOT);
+    assert.equal(imageSource(project.entries["imagens/bit.webp"], "https://site"), "https://site/assets/mascot.webp");
+    assert.throws(() => addOwnImage(project, "", "x.png", "data:text/html;base64,PHNjcmlwdD4="), ProjectError);
+    assert.throws(() => addOwnImage(project, "", "x.svg", "data:image/svg+xml;base64,PHN2Zz4="), ProjectError);
+
+    const bytes = await zipProject(project, "meu-site", async (asset) => readFileSync(new URL(`../${asset}`, import.meta.url)));
+    const dir = mkdtempSync(join(tmpdir(), "zip-"));
+    writeFileSync(join(dir, "site.zip"), bytes);
+    execFileSync("unzip", ["-q", join(dir, "site.zip"), "-d", dir]);
+    assert.deepEqual(readFileSync(join(dir, "meu-site/imagens/ponto.png")), Buffer.from(RED_DOT.split(",")[1], "base64"));
+});
+
+test("nothing is added when it would make the project too big", () => {
+    const project = fromTemplate("Meu Site", "blank");
+    const before = JSON.stringify(project.entries);
+    const big = `data:image/png;base64,${"A".repeat(MAX_PROJECT_BYTES)}`;
+    assert.throws(() => addOwnImage(project, "", "grande.png", big), ProjectError);
+    assert.throws(() => addFile(project, "", "grande.css", "a".repeat(MAX_PROJECT_BYTES)), ProjectError);
+    assert.equal(JSON.stringify(project.entries), before, "a refused file leaves no trace");
+});

@@ -631,3 +631,50 @@ test("Bit counts only the kind of question and answer, and asks whether it helpe
     assert.deepEqual(errors, []);
     await context.close();
 });
+
+test("files from the device come into the project: code as files, a big photo made small enough to keep", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Fotos");
+    // A noisy 2400x1600 photo (far over the project's room), a small PNG, a stylesheet and a file the
+    // Estúdio does not take, handed to the picker the way the device would.
+    await page.evaluate(async () => {
+        const canvas = Object.assign(document.createElement("canvas"), { width: 2400, height: 1600 });
+        const context = canvas.getContext("2d");
+        const noise = context.createImageData(2400, 1600);
+        for (let i = 0; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : Math.random() * 255;
+        context.putImageData(noise, 0, 0);
+        const photo = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.95));
+        const dot = await (await fetch("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")).blob();
+        const files = new DataTransfer();
+        files.items.add(new File([photo], "Minha Foto.JPG", { type: "image/jpeg" }));
+        files.items.add(new File([dot], "ponto.png", { type: "image/png" }));
+        files.items.add(new File(["h1 { color: red; }"], "extra.css", { type: "text/css" }));
+        files.items.add(new File(["oi"], "notas.txt", { type: "text/plain" }));
+        const input = document.querySelector("#import-input");
+        input.files = files.files;
+        input.dispatchEvent(new Event("change"));
+    });
+    await page.locator(".toast", { hasText: "notas.txt" }).waitFor();
+    const names = await tree(page);
+    for (const name of ["minha-foto.jpg", "ponto.png", "extra.css"]) assert.ok(names.includes(name), `${name} is in the project`);
+    assert.ok(!names.includes("notas.txt"));
+
+    // Saved within the project's room, and shown on a page.
+    await page.waitForFunction(() => document.querySelector("#save-state").dataset.state !== "saving");
+    const saved = await page.evaluate(async () => {
+        const { loadProject } = await import("/js/studio-store.js");
+        const { sizeOf } = await import("/js/studio-project.js");
+        const project = loadProject(localStorage, "ana", location.hash.slice(1));
+        return { size: sizeOf(project), photo: project.entries["minha-foto.jpg"].data.slice(0, 23) };
+    });
+    assert.equal(saved.photo, "data:image/jpeg;base64,");
+    assert.ok(saved.size <= 200_000, `the project stays within its room (${saved.size} bytes)`);
+
+    await openInTree(page, "index.html");
+    await typeAfter(page, "<h1>Fotos</h1>", '<img src="minha-foto.jpg" alt="Foto">');
+    const image = page.frameLocator("#preview").locator('img[alt="Foto"]');
+    await image.waitFor();
+    assert.ok(await image.evaluate((element) => element.complete ? element.naturalWidth > 0 : new Promise((done) => { element.onload = () => done(element.naturalWidth > 0); })), "the photo shows in the preview");
+    assert.deepEqual(errors, []);
+    await context.close();
+});

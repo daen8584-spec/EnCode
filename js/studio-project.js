@@ -7,6 +7,7 @@
 //   { type: "folder" }
 //   { type: "file", text }                 .html, .css and .py files
 //   { type: "image", asset }               an image from the bundled set, by its site path
+//   { type: "image", data }                an image the student brought from their device, as a data: URL
 // Folders are listed on their own, so an empty folder is kept.
 
 export const MAX_PROJECT_BYTES = 200_000;
@@ -14,7 +15,10 @@ export const MAX_ENTRIES = 120;
 
 export class ProjectError extends Error {}
 
-const EXTENSIONS = { html: "file", css: "file", py: "file", png: "image", webp: "image" };
+const EXTENSIONS = { html: "file", css: "file", py: "file", png: "image", webp: "image", jpg: "image", jpeg: "image", gif: "image" };
+// The kinds of image a student can bring in, by the type at the start of their data: URL.
+const IMAGE_TYPES = { png: ["png"], jpeg: ["jpg", "jpeg"], webp: ["webp"], gif: ["gif"] };
+const DATA_URL = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
 const PART = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 
 export const extensionOf = (path) => path.match(/\.([a-z0-9]+)$/)?.[1] ?? "";
@@ -82,11 +86,50 @@ export function addFile(project, folder, name, text = "") {
     const path = join(folder, name);
     checkFree(project, path);
     ensureFolders(project, folder);
-    project.entries[path] = { type: "file", text };
-    checkSize(project);
+    putSized(project, path, { type: "file", text });
     touch(project);
     return path;
 }
+
+// Adds an entry only if the project still fits afterwards.
+function putSized(project, path, entry) {
+    project.entries[path] = entry;
+    try {
+        checkSize(project);
+    } catch (error) {
+        delete project.entries[path];
+        throw error;
+    }
+}
+
+// `name` in `folder`, or name-2, name-3... when that is taken, for files brought from the device.
+export function freeName(project, folder, name) {
+    const dot = name.lastIndexOf(".");
+    const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+    let candidate = name;
+    for (let n = 2; has(project, join(folder, candidate)); n++) candidate = `${stem.slice(0, 36)}-${n}${extension}`;
+    return candidate;
+}
+
+// An image from the student's device, already made small enough by the page (see estudio.js).
+export function addOwnImage(project, folder, name, data) {
+    const type = DATA_URL.exec(data)?.[1];
+    if (!type) throw new ProjectError("Esse arquivo não é uma imagem que o Estúdio aceita.");
+    const file = IMAGE_TYPES[type].includes(extensionOf(name)) ? name : `${name.replace(/\.[a-z0-9]*$/, "")}.${IMAGE_TYPES[type][0]}`;
+    if (!PART.test(file)) throw new ProjectError("Use só letras sem acento, números, - e _ no nome.");
+    const path = join(folder, file);
+    checkFree(project, path);
+    ensureFolders(project, folder);
+    putSized(project, path, { type: "image", data });
+    touch(project);
+    return path;
+}
+
+// What an image entry shows: its own data, or the bundled file on this site.
+export const imageSource = (entry, origin) => entry.data ?? `${origin}/${entry.asset}`;
+
+// Room left in the project, in the bytes `sizeOf` counts.
+export const bytesLeft = (project) => MAX_PROJECT_BYTES - sizeOf(project);
 
 // Images come from the bundled set; the name keeps the image's own extension.
 export function addImage(project, folder, name, asset) {

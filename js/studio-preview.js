@@ -2,7 +2,7 @@
 // Stylesheets from the project are put inline, images point at their bundled files, and links
 // between pages are reported to the editor, which then shows that page. Paths resolve the way they
 // do on a real server, so what works here works in the downloaded site too.
-import { extensionOf, resolve } from "./studio-project.js";
+import { extensionOf, imageSource, resolve } from "./studio-project.js";
 
 const URL_IN_CSS = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
 const IMPORT_IN_CSS = /@import\s+(?:url\(\s*)?(['"])([^'"]+)\1\s*\)?\s*;/g;
@@ -34,7 +34,7 @@ function safeDecode(text) {
 }
 
 export function previewDocument(project, pagePath, { origin, hash = "" }) {
-    const assetUrl = (entry) => `${origin}/${entry.asset}`;
+    const assetUrl = (entry) => imageSource(entry, origin);
     const imageAt = (from, href) => {
         const target = resolve(from, href);
         const entry = target && project.entries[target.path];
