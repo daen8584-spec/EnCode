@@ -254,7 +254,7 @@ for (const screen of Object.keys(SCREENS)) {
         assert.equal(await page.locator("#welcome-next").textContent(), "Começar primeira aula");
         assert.match(await welcome.locator(".welcome-step:not([hidden]) p").textContent(), /print\("Oi"\)/);
         await page.locator("#welcome-next").click();
-        await page.waitForURL(/lesson\.html\?id=py-1/);
+        await page.waitForURL(/lesson(\.html)?\?id=py-1/); // Cloudflare drops the .html
 
         // The first lesson, answered right: the teaching card, then a choice, a blank and a line of code.
         const answers = { choice: "Mostra algo na tela", blank: "print", code: 'print("Olá, mundo!")' };
