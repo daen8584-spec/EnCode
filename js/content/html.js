@@ -11,6 +11,7 @@ export default {
                 {
                     id: "html-1",
                     title: "Primeiro título",
+                    learned: "Você criou seu primeiro título com <h1>!",
                     teach: [
                         {
                             term: "h1",
@@ -48,6 +49,7 @@ export default {
                 {
                     id: "html-2",
                     title: "Parágrafos",
+                    learned: "Você escreveu parágrafos com <p>!",
                     teach: [
                         {
                             term: "p",
@@ -85,6 +87,7 @@ export default {
                 {
                     id: "html-3",
                     title: "Listas",
+                    learned: "Você montou uma lista com <ul> e <li>!",
                     teach: [
                         {
                             term: "ul",
@@ -178,6 +181,7 @@ export default {
                 {
                     id: "html-4",
                     title: "Links",
+                    learned: "Você ligou uma página a outra com um link <a>!",
                     teach: [
                         {
                             term: "a",
@@ -230,6 +234,7 @@ export default {
                 {
                     id: "html-5",
                     title: "Imagens",
+                    learned: "Você colocou uma imagem na página com <img>!",
                     teach: [
                         {
                             term: "img",
@@ -287,6 +292,7 @@ export default {
                 {
                     id: "html-6",
                     title: "Blocos com div",
+                    learned: "Você agrupou partes da página com <div> e class!",
                     teach: [
                         {
                             term: "div",
@@ -428,6 +434,7 @@ export default {
                 {
                     id: "html-8",
                     title: "Destaques",
+                    learned: "Você destacou palavras com <strong> e <em>!",
                     teach: [
                         {
                             term: "strong",
@@ -485,6 +492,7 @@ export default {
                 {
                     id: "html-9",
                     title: "Botões",
+                    learned: "Você criou um botão com <button>!",
                     teach: [
                         {
                             term: "button",
@@ -541,6 +549,7 @@ export default {
                 {
                     id: "html-10",
                     title: "Campos",
+                    learned: "Você criou um campo para digitar com <input>!",
                     teach: [
                         {
                             term: "input",
@@ -603,6 +612,7 @@ export default {
                 {
                     id: "html-11",
                     title: "Partes da página",
+                    learned: "Você dividiu a página em cabeçalho e rodapé!",
                     teach: [
                         {
                             term: "header",

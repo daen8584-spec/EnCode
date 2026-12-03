@@ -12,6 +12,7 @@ export default {
                 {
                     id: "css-1",
                     title: "Cor do texto",
+                    learned: "Você mudou a cor de um texto com color!",
                     sample: "<p>Texto do parágrafo</p>",
                     teach: [
                         {
@@ -50,6 +51,7 @@ export default {
                 {
                     id: "css-2",
                     title: "Tamanho da letra",
+                    learned: "Você mudou o tamanho da letra com font-size!",
                     sample: "<h1>Título da página</h1>",
                     teach: [
                         {
@@ -88,6 +90,7 @@ export default {
                 {
                     id: "css-3",
                     title: "Cor de fundo",
+                    learned: "Você pintou o fundo da página com background!",
                     sample: "<p>Conteúdo da página</p>",
                     teach: [
                         {
@@ -179,6 +182,7 @@ export default {
                 {
                     id: "css-4",
                     title: "Classes",
+                    learned: "Você estilizou só os elementos de uma classe!",
                     sample: "<p class=\"destaque\">Importante</p>\n<p class=\"nota\">Nota de rodapé</p>\n<p>Texto normal</p>",
                     teach: [
                         {
@@ -221,6 +225,7 @@ export default {
                 {
                     id: "css-5",
                     title: "Espaçamento",
+                    learned: "Você deu espaço aos elementos com padding e margin!",
                     sample: "<div class=\"caixa\">Caixa</div>\n<p>Vizinho de baixo</p>\n<span class=\"botao\">Botão</span>",
                     teach: [
                         {
@@ -283,6 +288,7 @@ export default {
                 {
                     id: "css-6",
                     title: "Bordas",
+                    learned: "Você colocou bordas com border!",
                     sample: "<div class=\"foto\">Foto</div>\n<p></p>\n<div class=\"caixa\">Caixa</div>",
                     teach: [
                         {
@@ -331,6 +337,7 @@ export default {
                 {
                     id: "css-7",
                     title: "Lado a lado",
+                    learned: "Você colocou itens lado a lado com display: flex!",
                     sample: "<nav class=\"menu\"><span>Início</span><span>Sobre</span><span>Contato</span></nav>\n<p></p>\n<div class=\"linha\"><span>A</span><span>B</span><span>C</span></div>",
                     teach: [
                         {
@@ -477,6 +484,7 @@ export default {
                 {
                     id: "css-9",
                     title: "Alinhar",
+                    learned: "Você alinhou textos com text-align!",
                     sample: "<h1>Placar</h1>\n<p class=\"placar\">3 x 2</p>\n<p class=\"data\">Sábado</p>",
                     teach: [
                         {
@@ -525,6 +533,7 @@ export default {
                 {
                     id: "css-10",
                     title: "Negrito",
+                    learned: "Você deixou textos em negrito com font-weight!",
                     sample: "<p>Texto comum</p>\n<p class=\"aviso\">Atenção!</p>",
                     teach: [
                         {
@@ -583,6 +592,7 @@ export default {
                 {
                     id: "css-11",
                     title: "Cantos redondos",
+                    learned: "Você arredondou cantos com border-radius!",
                     sample: "<div class=\"cartao\">Cartão</div>\n<p></p>\n<span class=\"selo\">Novo</span>",
                     teach: [
                         {
@@ -645,6 +655,7 @@ export default {
                 {
                     id: "css-12",
                     title: "Largura",
+                    learned: "Você mudou a largura de um elemento com width!",
                     sample: "<div class=\"barra\">Barra</div>\n<p></p>\n<div class=\"faixa\">Faixa</div>",
                     teach: [
                         {

@@ -7,7 +7,7 @@ import { animate } from "./vale-engine.js";
 const COLOURS = [
     ["--outline", "Tinta", "Contornos e texto"],
     ["--primary", "Azul do moletom", "A ação principal"],
-    ["--gold", "Ouro", "Agora: lição atual, bandeira atual, rótulos"],
+    ["--gold", "Ouro", "Agora: aula atual, bandeira atual, rótulos"],
     ["--right", "Acerto", "Resposta certa"],
     ["--wrong", "Erro", "Resposta errada"],
     ["--sky", "Céu", "O fundo do vale"],

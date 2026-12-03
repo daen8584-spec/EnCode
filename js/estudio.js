@@ -1036,7 +1036,7 @@ function renderAnswer(reply) {
                 h("h4", {}, h("code", { textContent: entry.term }), ` ${entry.meaning}`),
                 ...entry.lines.map((line) => h("p", { textContent: line })),
                 entry.example ? h("pre", { textContent: entry.example }) : null,
-                lessonLink(entry.lesson, "Ver a lição")
+                lessonLink(entry.lesson, "Ver a aula")
             ];
         }
         case "extra":
@@ -1048,7 +1048,7 @@ function renderAnswer(reply) {
                 h("ul", { className: "bit-findings" }, current.map(renderFinding))];
         }
         case "nothing-found":
-            return [h("p", { textContent: "Não encontrei nada no seu projeto que explique isso." }), reply.lesson ? lessonLink(reply.lesson, "A lição mais próxima") : null];
+            return [h("p", { textContent: "Não encontrei nada no seu projeto que explique isso." }), reply.lesson ? lessonLink(reply.lesson, "A aula mais próxima") : null];
         default:
             return [h("p", { textContent: "Ainda não sei responder isso. Tente perguntar \"O que é margin?\" ou \"Como faço uma lista?\"." })];
     }

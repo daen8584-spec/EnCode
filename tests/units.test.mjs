@@ -36,3 +36,10 @@ test("a creative lesson after the unit is finished does not", () => {
     assert.ok(creative, "the first Python unit should have a creative lesson");
     assert.equal(completesUnit(creative, required.map((lesson) => lesson.id)), false);
 });
+
+test("Bit says what each aula taught when it ends", async () => {
+    const { ALL_LESSONS } = await import("../js/content.js");
+    for (const lesson of ALL_LESSONS.filter((item) => !item.challenge && !item.machine && !item.creative)) {
+        assert.match(lesson.learned ?? "", /^Você .{10,70}!$/, `${lesson.id} needs a "learned" line`);
+    }
+});

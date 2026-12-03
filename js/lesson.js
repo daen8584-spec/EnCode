@@ -796,7 +796,7 @@ async function finish() {
     play(unitDone ? "unit" : "done");
     $("repeat").href = review ? "lesson.html?review" : `lesson.html?id=${lesson.id}`;
     $("next").href = review ? "dashboard.html" : lesson.next ? `lesson.html?id=${lesson.next.id}` : `lessons.html?track=${lesson.track.id}`;
-    $("next").textContent = review ? "Voltar ao início" : lesson.next ? "Próxima lição" : "Ver trilha";
+    $("next").textContent = review ? "Voltar ao início" : lesson.next ? "Próxima aula" : "Ver trilha";
     $("celebration-words").hidden = words.length === 0;
     $("new-words").replaceChildren(...words.map((card) => h("li", {}, h("code", { textContent: card.term }), h("span", { textContent: card.meaning }))));
 
@@ -835,7 +835,7 @@ async function finish() {
         : lesson.machine ? "Tudo funcionando de novo! Você é demais!"
         : lesson.challenge ? "Desafio vencido! Que orgulho!"
         : lesson.creative ? "Você resolveu do seu jeito. Isso é pensar como programador!"
-        : pick(["Você arrasou!", "Aula concluída! Bora para a próxima?"]));
+        : lesson.learned ?? "Você arrasou!");
     countUp($("xp-gained"), xp);
     countUp($("accuracy"), Math.round((firstTry / lesson.exercises.length) * 100));
     confetti(dialog);
@@ -896,7 +896,7 @@ $("celebration").addEventListener("cancel", (event) => event.preventDefault());
 $("close").href = review ? "dashboard.html" : `lessons.html?track=${lesson.track.id}`;
 $("celebration-title").textContent = review ? "Revisão completa!" : lesson.challenge ? "Desafio vencido!"
     : lesson.creative ? "Desafio criativo completo!"
-    : lesson.machine ? "Máquinas consertadas!" : "Lição completa!";
+    : lesson.machine ? "Máquinas consertadas!" : "Aula concluída!";
 ui.title.textContent = lesson.title;
 document.title = `${lesson.title} | EnCoder`;
 if (queue.some((step) => step.language === "python")) loadPython().catch(() => {});

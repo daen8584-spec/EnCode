@@ -223,10 +223,52 @@ function finish(tour) {
     assert.deepEqual(unique, [], `On the ${tour.screen}:\n  ${unique.join("\n  ")}`);
 }
 
+// The first Python aula, answered right: the teaching card, then a choice, a blank and a line of code.
+async function playFirstAula(tour) {
+    const { page } = tour;
+    const answers = { choice: "Mostra algo na tela", blank: "print", code: 'print("Olá, mundo!")' };
+    await lessonReady(page);
+    await check(tour, "lesson-start");
+    const action = page.locator("#action");
+    for (let turn = 0; turn < 20 && !(await page.locator("#celebration[open]").count()); turn++) {
+        const blank = page.locator("#step input.is-code");
+        const code = page.locator("#step textarea.code-input");
+        const choice = page.locator("#step .option", { hasText: answers.choice });
+        if (await blank.count() && !(await blank.inputValue())) await blank.fill(answers.blank);
+        else if (await code.count() && !(await code.inputValue())) await code.fill(answers.code);
+        else if (await choice.count() && await choice.getAttribute("aria-pressed") !== "true" && await action.isDisabled()) await choice.click();
+        await action.waitFor({ state: "visible" });
+        await page.waitForFunction(() => !document.querySelector("#action").disabled, null, { timeout: 15000 });
+        if ((await action.textContent()).trim() === "Verificar") await check(tour, `lesson-turn-${turn + 1}`);
+        await action.click();
+        await page.waitForTimeout(500);
+        const feedback = page.locator("#feedback:not([hidden])");
+        if (await feedback.count()) {
+            assert.doesNotMatch(await feedback.getAttribute("class") ?? "", /is-wrong/, `the right answer was marked wrong: ${await page.locator("#feedback-detail").textContent()}`);
+        }
+    }
+    await page.locator("#celebration[open]").waitFor();
+    await check(tour, "lesson-done");
+}
+
+// The end of an aula: the same word in the heading and on the button, and Bit saying what was learned.
+async function assertAulaDone(page, button) {
+    const card = page.locator("#celebration[open]");
+    await card.locator(".mascot-bubble:not([hidden])", { hasText: "mensagem na tela!" }).waitFor();
+    assert.deepEqual({
+        heading: (await card.locator("#celebration-title").textContent()).trim(),
+        button: (await card.locator("#next").textContent()).trim(),
+        bit: (await card.locator(".mascot-bubble").textContent()).trim()
+    }, { heading: "Aula concluída!", button, bit: "Você usou print() para mostrar uma mensagem na tela!" });
+}
+
 const lessonReady = (page) => page.waitForFunction(() => document.querySelector("#title")?.textContent !== "Carregando...");
 
 const today = () => new Date().toLocaleDateString("en-CA");
-const STUDENT = () => ({ xp: 140, streak: 3, lastPlayed: today(), completedLessons: ["py-1", "py-2", "py-3", "html-1"], mistakes: [], onboarded: true });
+const STUDENT = () => ({
+    xp: 140, streak: 3, lastPlayed: today(), completedLessons: ["py-1", "py-2", "py-3", "html-1"], mistakes: [], onboarded: true,
+    today: { date: today(), mission: "review", xp: 0, lessons: 0, reviews: 0 }
+});
 
 for (const screen of Object.keys(SCREENS)) {
     test(`${screen}: the public pages`, async () => {
@@ -256,30 +298,10 @@ for (const screen of Object.keys(SCREENS)) {
         await page.locator("#welcome-next").click();
         await page.waitForURL(/lesson(\.html)?\?id=py-1/); // Cloudflare drops the .html
 
-        // The first lesson, answered right: the teaching card, then a choice, a blank and a line of code.
-        const answers = { choice: "Mostra algo na tela", blank: "print", code: 'print("Olá, mundo!")' };
-        await lessonReady(page);
-        await check(tour, "lesson-start");
-        const action = page.locator("#action");
-        for (let turn = 0; turn < 20 && !(await page.locator("#celebration[open]").count()); turn++) {
-            const blank = page.locator("#step input.is-code");
-            const code = page.locator("#step textarea.code-input");
-            const choice = page.locator("#step .option", { hasText: answers.choice });
-            if (await blank.count() && !(await blank.inputValue())) await blank.fill(answers.blank);
-            else if (await code.count() && !(await code.inputValue())) await code.fill(answers.code);
-            else if (await choice.count() && await choice.getAttribute("aria-pressed") !== "true" && await action.isDisabled()) await choice.click();
-            await action.waitFor({ state: "visible" });
-            await page.waitForFunction(() => !document.querySelector("#action").disabled, null, { timeout: 15000 });
-            if ((await action.textContent()).trim() === "Verificar") await check(tour, `lesson-turn-${turn + 1}`);
-            await action.click();
-            await page.waitForTimeout(500);
-            const feedback = page.locator("#feedback:not([hidden])");
-            if (await feedback.count()) {
-                assert.doesNotMatch(await feedback.getAttribute("class") ?? "", /is-wrong/, `the right answer was marked wrong: ${await page.locator("#feedback-detail").textContent()}`);
-            }
-        }
-        await page.locator("#celebration[open]").waitFor();
-        await check(tour, "lesson-done");
+        await playFirstAula(tour);
+        // Today's mission was this first aula, so the card sends the student to open the chest.
+        await assertAulaDone(page, "Abrir baú");
+
         await tour.context.close();
         finish(tour);
     });
@@ -320,6 +342,11 @@ for (const screen of Object.keys(SCREENS)) {
         await page.goto(`${base}/lessons.html?track=python`);
         await page.waitForLoadState("networkidle");
         await check(tour, "map");
+
+        // Replaying an aula when today's mission is something else: the card points to the next aula.
+        await page.goto(`${base}/lesson.html?id=py-1`);
+        await playFirstAula(tour);
+        await assertAulaDone(page, "Próxima aula");
         await tour.context.close();
         finish(tour);
     });

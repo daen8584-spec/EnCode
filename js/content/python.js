@@ -11,6 +11,7 @@ export default {
                 {
                     id: "py-1",
                     title: "Primeiro comando",
+                    learned: "Você usou print() para mostrar uma mensagem na tela!",
                     teach: [
                         {
                             term: "print",
@@ -50,6 +51,7 @@ export default {
                 {
                     id: "py-2",
                     title: "Caixas que guardam coisas",
+                    learned: "Você guardou um valor numa variável e mostrou com print()!",
                     teach: [
                         {
                             term: "variável",
@@ -88,6 +90,7 @@ export default {
                 {
                     id: "py-3",
                     title: "Texto e números",
+                    learned: "Você juntou textos e fez contas com números!",
                     teach: [
                         {
                             term: "string",
@@ -144,6 +147,7 @@ export default {
                 {
                     id: "py-4",
                     title: "Decisões",
+                    learned: "Você ensinou o programa a decidir com if e else!",
                     teach: [
                         {
                             term: "if",
@@ -197,6 +201,7 @@ export default {
                 {
                     id: "py-5",
                     title: "Repetir ações",
+                    learned: "Você fez o programa repetir com for e range!",
                     teach: [
                         {
                             term: "for",
@@ -376,6 +381,7 @@ export default {
                 {
                     id: "py-6",
                     title: "Listas",
+                    learned: "Você guardou vários itens numa lista e pegou um deles!",
                     teach: [
                         {
                             term: "list",
@@ -431,6 +437,7 @@ export default {
                 {
                     id: "py-7",
                     title: "Medir e adicionar",
+                    learned: "Você mediu uma lista com len() e aumentou ela com append()!",
                     teach: [
                         {
                             term: "len",
@@ -499,6 +506,7 @@ export default {
                 {
                     id: "py-8",
                     title: "Repetir enquanto",
+                    learned: "Você repetiu ações com while até a condição mudar!",
                     teach: [
                         {
                             term: "while",
@@ -553,6 +561,7 @@ export default {
                 {
                     id: "py-9",
                     title: "Funções",
+                    learned: "Você criou sua própria função com def e return!",
                     teach: [
                         {
                             term: "def",
@@ -811,6 +820,7 @@ export default {
                 {
                     id: "py-11",
                     title: "Mais caminhos",
+                    learned: "Você testou mais de um caminho com elif!",
                     teach: [
                         {
                             term: "elif",
@@ -874,6 +884,7 @@ export default {
                 {
                     id: "py-12",
                     title: "E e ou",
+                    learned: "Você juntou condições com and e or!",
                     teach: [
                         {
                             term: "and",
@@ -956,6 +967,7 @@ export default {
                 {
                     id: "py-13",
                     title: "Brincando com textos",
+                    learned: "Você deixou um texto em maiúsculas com upper()!",
                     teach: [
                         {
                             term: "upper",
@@ -1016,6 +1028,7 @@ export default {
                 {
                     id: "py-14",
                     title: "Funções prontas",
+                    learned: "Você somou e achou o maior número com sum() e max()!",
                     teach: [
                         {
                             term: "sum",
