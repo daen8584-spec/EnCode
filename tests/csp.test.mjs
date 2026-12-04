@@ -5,13 +5,15 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CSP_REPORT_ONLY, headersFor, parseHeaders, parsePolicy, policyProblem, ROOT } from "./headers.mjs";
+import { CSP, CSP_REPORT_ONLY, headersFor, parseHeaders, parsePolicy, policyProblem, ROOT } from "./headers.mjs";
 import { NAVIGATION } from "../js/studio-preview.js";
 
 const sha256 = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 const policyAt = (path) => {
-    const policy = headersFor(path)[CSP_REPORT_ONLY];
-    assert.ok(policy, `${path} has a Content-Security-Policy`);
+    const headers = headersFor(path);
+    assert.ok(!headers[CSP_REPORT_ONLY], `${path} has no report-only policy left over`);
+    const policy = headers[CSP];
+    assert.ok(policy, `${path} has an enforced Content-Security-Policy`);
     assert.ok(!/,\s*default-src/.test(policy), `${path} gets one policy, not two joined by a comma`);
     return parsePolicy(policy);
 };
@@ -112,12 +114,12 @@ test("_headers is read the way Cloudflare applies it", () => {
 });
 
 test("a deployed page's policy is compared with _headers, reporting address aside", () => {
-    const expected = headersFor("/estudio")[CSP_REPORT_ONLY];
+    const expected = headersFor("/estudio")[CSP];
     const url = "https://preview.example.pages.dev/estudio";
-    assert.equal(policyProblem(url, { [CSP_REPORT_ONLY]: `${expected}; report-uri /r` }), null);
-    assert.match(policyProblem(url, {}), /no content-security-policy-report-only header/);
-    assert.match(policyProblem(url, { [CSP_REPORT_ONLY]: `${headersFor("/login")[CSP_REPORT_ONLY]}, ${expected}` }), /2 policies in content-security-policy-report-only, joined with a comma/);
-    assert.match(policyProblem(url, { [CSP_REPORT_ONLY]: expected.replace("'unsafe-eval' ", "") }), /differs from _headers/);
-    assert.equal(policyProblem(url, { "content-security-policy": expected }, { enforce: true }), null);
-    assert.match(policyProblem(url, { [CSP_REPORT_ONLY]: expected }, { enforce: true }), /no content-security-policy header/);
+    assert.equal(policyProblem(url, { [CSP]: `${expected}; report-uri /r` }), null);
+    assert.match(policyProblem(url, {}), /no content-security-policy header/);
+    assert.match(policyProblem(url, { [CSP_REPORT_ONLY]: expected }), /unexpected content-security-policy-report-only header/);
+    assert.match(policyProblem(url, { [CSP]: `${headersFor("/login")[CSP]}, ${expected}` }), /2 policies in content-security-policy, joined with a comma/);
+    assert.match(policyProblem(url, { [CSP]: expected.replace("'unsafe-eval' ", "") }), /differs from _headers/);
+    assert.match(policyProblem(url, { [CSP]: expected, [CSP_REPORT_ONLY]: expected }), /unexpected content-security-policy-report-only header/);
 });

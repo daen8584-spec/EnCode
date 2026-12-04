@@ -1,6 +1,7 @@
 // Serves a folder for the browser tests. For the site itself it sends the headers _headers gives each path,
 // Content-Security-Policy included, and collects the policy's violation reports in `reports`.
-// CSP_MODE=enforce sends the report-only policy as an enforced one, to rehearse switching it on.
+// CSP_MODE=enforce sends a report-only policy as an enforced one, to rehearse switching on a policy rolled out
+// in report-only mode.
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -11,7 +12,8 @@ const TYPES = {
     ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".gif": "image/gif"
 };
 const REPORTS = "/__csp-report";
-export const ENFORCE = process.env.CSP_MODE === "enforce";
+// Whether the pages get an enforced policy: _headers says so, or CSP_MODE=enforce.
+export const ENFORCE = process.env.CSP_MODE === "enforce" || Boolean(headersFor("/")[CSP]);
 
 // `root` is the site by default. `overrides` replaces files by path, for stand-ins like a signed-in account.
 export function serveSite({ root = ROOT, overrides = {}, headers = root === ROOT } = {}) {
@@ -47,10 +49,11 @@ export function serveSite({ root = ROOT, overrides = {}, headers = root === ROOT
 
 function sentHeaders(path, reportUrl) {
     const headers = headersFor(path);
-    const policy = headers[CSP_REPORT_ONLY];
-    if (policy) {
-        delete headers[CSP_REPORT_ONLY];
-        headers[ENFORCE ? CSP : CSP_REPORT_ONLY] = `${policy}; report-uri ${reportUrl}`;
+    const name = headers[CSP] ? CSP : headers[CSP_REPORT_ONLY] ? CSP_REPORT_ONLY : null;
+    if (name) {
+        const policy = headers[name];
+        delete headers[name];
+        headers[ENFORCE ? CSP : name] = `${policy}; report-uri ${reportUrl}`;
     }
     return headers;
 }
