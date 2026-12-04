@@ -8,15 +8,14 @@
 // needed and nothing is written to the real database.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { createReadStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { policyProblem } from "./headers.mjs";
+import { ENFORCE, serveSite, unexpectedReports } from "./site-server.mjs";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SHOTS = fileURLToPath(new URL("tour-shots/", import.meta.url));
-const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2" };
 
 const SCREENS = {
     phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -76,20 +75,6 @@ export const signInWithEmailAndPassword = signIn, createUserWithEmailAndPassword
 export const sendEmailVerification = async () => {}, sendPasswordResetEmail = async () => {};
 `;
 
-function serve(root) {
-    return new Promise((resolve) => {
-        const server = createServer((request, response) => {
-            let path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-            if (path.endsWith("/")) path += "index.html";
-            const file = normalize(join(root, path));
-            if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) return response.writeHead(404).end();
-            response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-            createReadStream(file).pipe(response);
-        });
-        server.listen(0, "127.0.0.1", () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }));
-    });
-}
-
 let browser;
 let site;
 let base = process.env.TOUR_URL?.replace(/\/$/, "");
@@ -98,7 +83,7 @@ before(async () => {
     mkdirSync(SHOTS, { recursive: true });
     browser = await chromium.launch();
     if (!base) {
-        site = await serve(ROOT);
+        site = await serveSite();
         base = site.url;
     }
 });
@@ -119,9 +104,21 @@ async function visit(screen, { signedIn = true, data = null, dark = false } = {}
         if (signedIn) localStorage.setItem("tour-user", "1");
         if (data) localStorage.setItem("tour-db", JSON.stringify({ "users/tour": data }));
     }, [signedIn, data]);
+    // In every frame, the Estúdio's preview included: a Content-Security-Policy violation is a problem. On a
+    // deployed site this is how violations are seen; locally the test server also collects the reports.
+    await context.addInitScript(() => document.addEventListener("securitypolicyviolation", (event) => {
+        console.error(`Content-Security-Policy (${event.disposition}): ${event.effectiveDirective} blocked ${event.blockedURI || "inline code"}`);
+    }));
     const page = await context.newPage();
     const problems = [];
     const origin = new URL(base).origin;
+    // Every page arrives with the policy _headers gives its address, including the extensionless addresses
+    // a deployment serves pages at.
+    page.on("response", async (response) => {
+        if (response.request().resourceType() !== "document" || !response.url().startsWith(origin) || response.status() >= 300) return;
+        const problem = policyProblem(response.url(), await response.allHeaders(), { enforce: ENFORCE && Boolean(site) });
+        if (problem) problems.push(problem);
+    });
     page.on("pageerror", (error) => problems.push(`script error on ${page.url()}: ${error.message}`));
     page.on("console", (message) => {
         if (message.type() !== "error") return;
@@ -461,4 +458,8 @@ test("the theme picked in Perfil holds on every page from the first paint, the v
     await other.waitForFunction(() => document.documentElement.dataset.theme === undefined);
     await context.close();
     finish(tour);
+});
+
+test("no page broke the Content-Security-Policy", { skip: process.env.TOUR_URL && "on a deployed site, violations are checked in each walk" }, async () => {
+    assert.deepEqual(await unexpectedReports(site), []);
 });
