@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "npm run test:units && npm run test:content && npm run test:studio && npm run test:tour && npm run test:rules && npm run test:sync",
-    "test:units": "node --test units.test.mjs studio-units.test.mjs bit-units.test.mjs",
+    "test:units": "node --test units.test.mjs grading.test.mjs studio-units.test.mjs bit-units.test.mjs",
     "test:content": "node --test content.test.mjs",
     "test:studio": "node --test studio.test.mjs",
     "test:sync": "firebase emulators:exec --project demo-encoder --only firestore,auth \"node --test --test-concurrency=1 studio-sync-browser.test.mjs account-browser.test.mjs\"",

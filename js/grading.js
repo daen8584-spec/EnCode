@@ -37,22 +37,48 @@ function trimAround(typed, code, answer) {
     return value;
 }
 
+// Characters that make up one word of code. In HTML and CSS a hyphen is part of the word (font-size, data-id).
+const WORD = { python: /[\p{L}\p{N}_]/u, html: /[\p{L}\p{N}_-]/u, css: /[\p{L}\p{N}_-]/u };
+const STRING = /("[^"]*"|'[^']*')/;
+
+// Spaces at the ends of a blank are accidental, and so are spaces next to symbols: "x = 1" is "x=1".
+// A space between two word characters changes the code ("pr int" is not "print"), so it is kept,
+// and so is everything inside quotes.
+export function tidySpaces(text, language = "python") {
+    const word = WORD[language] ?? WORD.python;
+    const tidy = (part) => part.replace(/\s+/g, " ").trim()
+        .replace(/ /g, (space, at, all) => (word.test(all[at - 1]) && word.test(all[at + 1]) ? space : ""));
+    return text.split(STRING).map((part, i) => (i % 2 ? part : tidy(part))).join("").trim();
+}
+
+const spacesIn = (text) => text.match(/\s/g)?.length ?? 0;
+const withoutSpaces = (text) => text.replace(/\s+/g, "").toLowerCase();
+
 // HTML and CSS ignore letter case; Python does not, so a case slip there is a near miss with an explanation.
 export function checkBlank(value, { answer, accept = [], code = "___", language = "python" }) {
-    const answers = [answer, ...accept];
-    const typed = normalizeCode(value).replace(/\s+/g, "").replace(/'/g, "\"");
+    const quotes = (text) => tidySpaces(text, language).replace(/'/g, "\"");
+    const answers = [answer, ...accept].map(quotes);
+    const typed = quotes(normalizeCode(value));
     if (!typed) return fail("Escreva a resposta no espaço.");
     const sensitive = language === "python";
-    for (const option of answers) {
-        const goal = option.replace(/\s+/g, "").replace(/'/g, "\"");
+    for (const goal of answers) {
         const mine = trimAround(typed, code, goal);
         if (sensitive ? mine === goal : mine.toLowerCase() === goal.toLowerCase()) return pass;
     }
-    for (const option of answers) {
-        const goal = option.replace(/\s+/g, "").toLowerCase();
-        const mine = trimAround(typed, code, goal).toLowerCase();
-        if (mine === goal) return near(goal === option ? "Quase! Em Python, maiúsculas e minúsculas fazem diferença. Escreva tudo com letras minúsculas." : "Quase! Em Python, maiúsculas e minúsculas fazem diferença. Confira as letras.");
-        if (typoLimit(goal) && distance(mine, goal) <= typoLimit(goal)) return near("Quase! Tem uma letrinha diferente. Confira a escrita.");
+    for (const goal of answers) {
+        const mine = trimAround(typed, code, goal);
+        if (spacesIn(mine) !== spacesIn(goal) && withoutSpaces(mine) === withoutSpaces(goal)) {
+            return near(spacesIn(mine) > spacesIn(goal)
+                ? "Quase! Tem um espaço sobrando no meio da resposta. Uma palavra do código não pode ter espaços."
+                : "Quase! Falta um espaço entre as palavras.");
+        }
+        if (mine.toLowerCase() === goal.toLowerCase()) {
+            return near(goal === goal.toLowerCase()
+                ? "Quase! Em Python, maiúsculas e minúsculas fazem diferença. Escreva tudo com letras minúsculas."
+                : "Quase! Em Python, maiúsculas e minúsculas fazem diferença. Confira as letras.");
+        }
+        const limit = typoLimit(goal);
+        if (limit && distance(mine.toLowerCase(), goal.toLowerCase()) <= limit) return near("Quase! Tem uma letrinha diferente. Confira a escrita.");
     }
     return fail("");
 }
