@@ -1,10 +1,59 @@
 # Response headers for Cloudflare Pages: https://developers.cloudflare.com/pages/configuration/headers/
-# Each path gets one Cache-Control, so the blocks below must not overlap on it.
+# Rules apply in file order, and a header set by two rules has its values joined with a comma.
+# Each path gets one Cache-Control, so the Cache-Control blocks below must not overlap.
 
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# Content-Security-Policy, in report-only mode until a preview deployment passes with it enforced.
+# Every page gets the strict policy above. Pages that need more replace it ("! " drops the earlier
+# value) for both their extensionless address and their .html file; tests/csp.test.mjs checks that each
+# page gets the policy it needs and nothing more.
+# - script-src: the hash is the inline theme script, the same in every page.
+#   https://apis.google.com and frame-src are for Firebase Auth's helper frame. They stay only if a fresh
+#   session on a phone shows the SDK uses them.
+# - 'unsafe-eval': Skulpt runs Python by compiling it to JavaScript. Only the pages that run Python get it.
+# - The lesson player and Estúdio show student HTML and CSS in srcdoc frames, which inherit the page's
+#   policy, so those two pages allow inline styles and https images and fonts.
+# - Estúdio also allows the preview's navigation script by its hash (NAVIGATION in js/studio-preview.js).
+
+# The home page's "try it" and the dashboard's Python editor run Python.
+/
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/index.html
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/dashboard
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/dashboard.html
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# The lesson player runs Python and shows previews.
+/lesson
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/lesson.html
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# Estúdio runs Python and shows previews with the navigation script.
+/estudio
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'sha256-QPjbv8g+iYL9y//3N159sPk1t7tTLT7EebEb/03Ng7c=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/estudio.html
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-RB99x6am3R4Smqi2+ckDm5ph/u8i9XgoNc/b9x4C0YQ=' 'sha256-QPjbv8g+iYL9y//3N159sPk1t7tTLT7EebEb/03Ng7c=' 'unsafe-eval' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' https: data:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://encoding-c67fb.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 # Pages, scripts and styles change with every deploy: always ask the server whether they changed.
 /js/*

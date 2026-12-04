@@ -89,6 +89,22 @@ gstatic serves), and a unit test fails if the two versions drift apart, so upgra
 `TOUR_URL=https://<branch>.encode-2db.pages.dev npm run test:tour` walks a published preview instead, with a
 stand-in account kept in the browser.
 
+### Content-Security-Policy
+
+`_headers` gives every page a strict policy, and replaces it on the pages that need more: `/` and
+`/dashboard` run Python (Skulpt needs `'unsafe-eval'`), and `/lesson` and `/estudio` also show student
+HTML and CSS in `srcdoc` frames, which inherit the page's policy. The policy is in report-only mode until a
+preview deployment passes with it enforced.
+
+- `tests/csp.test.mjs` (in `test:units`) checks that each page gets the strict policy plus exactly what it
+  needs, and that the hashes match the inline theme script and the Estúdio's preview script. Changing
+  either script means updating its hash in `_headers`; the test prints the new one.
+- The browser tests serve the site with the headers from `_headers` (`tests/site-server.mjs`) and fail on
+  any violation, including inside preview frames. `CSP_MODE=enforce` sends the policy as an enforced one;
+  CI runs the browser tests both ways.
+- `node check-headers.mjs https://<branch>.encode-2db.pages.dev` checks a deployment: every page at its
+  extensionless and `.html` address, redirects followed, against `_headers`.
+
 ## Deploying
 
 - **Site:** Cloudflare Pages publishes every push to `main`. `_headers` sets caching and security headers.

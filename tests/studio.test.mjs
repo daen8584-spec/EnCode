@@ -3,15 +3,13 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createServer } from "node:http";
-import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium, devices } from "playwright";
+import { ENFORCE, serveSite, takeReports, unexpectedReports } from "./site-server.mjs";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 const AUTH_STUB = `export async function requireUser() { return { uid: localStorage.getItem("test-uid") ?? "ana" }; }`;
 // No account in these tests: every call to Firestore fails as if offline, so work stays on the device.
 // tests/studio-sync-browser.test.mjs covers the account, on the emulator.
@@ -22,25 +20,11 @@ export const getDocs = ${OFFLINE}, runTransaction = ${OFFLINE}, setDoc = ${OFFLI
 const BLUE = "rgb(47, 111, 228)"; // h1 color in the "site" template's css/style.css
 const RED = "rgb(255, 0, 0)";      // h1 color in the print-only stylesheet the first test adds
 
-function serve(root, overrides = {}) {
-    return new Promise((resolve) => {
-        const server = createServer((request, response) => {
-            const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-            if (overrides[path]) return response.writeHead(200, { "content-type": "text/javascript" }).end(overrides[path]);
-            const file = normalize(join(root, path));
-            if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) return response.writeHead(404).end();
-            response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-            createReadStream(file).pipe(response);
-        });
-        server.listen(0, "127.0.0.1", () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }));
-    });
-}
-
 let browser;
 let site;
 before(async () => {
     browser = await chromium.launch();
-    site = await serve(ROOT, { "/js/auth.js": AUTH_STUB, "/js/firebase.js": FIREBASE_STUB });
+    site = await serveSite({ overrides: { "/js/auth.js": AUTH_STUB, "/js/firebase.js": FIREBASE_STUB } });
 });
 after(async () => {
     await browser?.close();
@@ -137,7 +121,7 @@ test("preview and the downloaded site agree on a page in a subfolder", async () 
     await live.locator("a", { hasText: "Sobre mim" }).click();
     await live.waitForURL(/paginas\/sobre\.html$/);
     await checkSobre(live, live);
-    const extracted = await serve(join(dir, "meu-site"));
+    const extracted = await serveSite({ root: join(dir, "meu-site") });
     try {
         await live.goto(`${extracted.url}/index.html`);
         await live.locator("a", { hasText: "Sobre mim" }).click();
@@ -644,7 +628,7 @@ test("files from the device come into the project: code as files, a big photo ma
         for (let i = 0; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : Math.random() * 255;
         context.putImageData(noise, 0, 0);
         const photo = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.95));
-        const dot = await (await fetch("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")).blob();
+        const dot = new Blob([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="), (char) => char.charCodeAt(0))], { type: "image/png" });
         const files = new DataTransfer();
         files.items.add(new File([photo], "Minha Foto.JPG", { type: "image/jpeg" }));
         files.items.add(new File([dot], "ponto.png", { type: "image/png" }));
@@ -678,4 +662,65 @@ test("files from the device come into the project: code as files, a big photo ma
     assert.ok(await image.evaluate((element) => element.complete ? element.naturalWidth > 0 : new Promise((done) => { element.onload = () => done(element.naturalWidth > 0); })), "the photo shows in the preview");
     assert.deepEqual(errors, []);
     await context.close();
+});
+
+// Waits until `check` returns true, for things the page does a moment after it changes.
+async function until(check, timeout = 3000) {
+    const deadline = Date.now() + timeout;
+    while (!(await check())) {
+        if (Date.now() > deadline) return false;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return true;
+}
+
+test("a link to a #part of another page opens that page scrolled to it", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Com Partes");
+    await openInTree(page, "sobre.html");
+    await typeAfter(page, "<p>Escreva aqui sobre você.</p>", '\n    <div style="height: 3000px"></div>\n    <h2 id="contato">Contato</h2>');
+    await openInTree(page, "index.html");
+    await typeAfter(page, "<p>Bem-vindo ao meu site!</p>", '\n    <a href="paginas/sobre.html#contato">Fale comigo</a>');
+
+    await page.locator("#page-select").selectOption("index.html");
+    const preview = page.frameLocator("#preview");
+    await preview.locator("a", { hasText: "Fale comigo" }).click();
+    await preview.locator("#contato").waitFor();
+    assert.equal(await page.locator("#page-select").inputValue(), "paginas/sobre.html");
+    const inView = () => preview.locator("#contato").evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight;
+    });
+    assert.ok(await until(inView), "#contato is scrolled into view");
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+// The preview inherits estudio.html's Content-Security-Policy. A <base> breaks only that policy (base-uri),
+// not the preview's own, so its report shows the tests see violations inside the preview frame.
+test("estudio.html's Content-Security-Policy reaches the preview: a student's <base> is reported, and ignored when enforced", async () => {
+    const { context, page, errors } = await openStudio();
+    await createSite(page, "Com Base");
+    await openInTree(page, "index.html");
+    await typeAfter(page, '<link rel="stylesheet" href="css/style.css">', '\n    <base href="https://exemplo.com/">');
+    await typeAfter(page, "<p>Bem-vindo ao meu site!</p>", '\n    <a id="sonda" href="destino.html">Sonda</a>');
+    await page.locator("#page-select").selectOption("index.html");
+    const probe = page.frameLocator("#preview").locator("#sonda");
+    await probe.waitFor();
+
+    const reports = await takeReports(site, (report) => /base-uri/.test(report["effective-directive"] ?? report["violated-directive"])
+        && report["blocked-uri"].startsWith("https://exemplo.com"));
+    assert.ok(reports.length > 0, "the base-uri violation was reported");
+    assert.ok(reports.every((report) => report.disposition === (ENFORCE ? "enforce" : "report")));
+    const href = await probe.evaluate((link) => link.href);
+    if (ENFORCE) assert.ok(!href.startsWith("https://exemplo.com"), `the <base> was ignored, so the link stays on the site (${href})`);
+    else assert.equal(href, "https://exemplo.com/destino.html", "report-only: the <base> still applies");
+
+    assert.deepEqual(errors, []);
+    await context.close();
+});
+
+test("nothing else in these tests broke the Content-Security-Policy", async () => {
+    assert.deepEqual(await unexpectedReports(site), []);
 });

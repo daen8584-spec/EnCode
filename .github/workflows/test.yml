@@ -31,6 +31,16 @@ jobs:
       - run: npm run test:studio
       - run: npm run test:tour
 
+      # The same browser tests with the report-only Content-Security-Policy sent as an enforced one, so
+      # switching it on is rehearsed on every change.
+      - name: Content, Estúdio and the site walk with the Content-Security-Policy enforced
+        env:
+          CSP_MODE: enforce
+        run: |
+          npm run test:content
+          npm run test:studio
+          npm run test:tour
+
   rules:
     runs-on: ubuntu-latest
     steps:

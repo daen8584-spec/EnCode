@@ -4,37 +4,20 @@
 // than firestore.rules accepts in one save.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { serveSite, unexpectedReports } from "./site-server.mjs";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml" };
 const MAX_XP_PER_SAVE = 50; // MAX_XP_PER_SAVE() in firestore.rules
 
-function serve() {
-    const server = createServer((request, response) => {
-        const file = normalize(join(ROOT, decodeURIComponent(new URL(request.url, "http://localhost").pathname)));
-        if (!file.startsWith(ROOT) || !existsSync(file) || statSync(file).isDirectory()) {
-            response.writeHead(404).end();
-            return;
-        }
-        response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-        createReadStream(file).pipe(response);
-    });
-    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
-}
-
 test("every lesson can be finished and earns XP the rules accept", { timeout: 300_000 }, async () => {
-    const server = await serve();
+    // The lesson player's page, so grading runs under the policy it has for students; the player itself is left out.
+    const site = await serveSite({ overrides: { "/js/lesson.js": "" } });
     const browser = await chromium.launch();
     try {
         const page = await browser.newPage();
         // Fonts are not needed here.
         await page.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ body: "", contentType: "text/css" }));
-        await page.goto(`http://127.0.0.1:${server.address().port}/404.html`);
+        await page.goto(`${site.url}/lesson.html`);
 
         const { count, problems } = await page.evaluate(async (maxPerSave) => {
             const { ALL_LESSONS } = await import("/js/content.js");
@@ -128,8 +111,9 @@ test("every lesson can be finished and earns XP the rules accept", { timeout: 30
 
         assert.ok(count > 0, "no exercises found");
         assert.deepEqual(problems, [], `${problems.length} problem(s) in lesson content`);
+        assert.deepEqual(await unexpectedReports(site), [], "grading broke the lesson player's Content-Security-Policy");
     } finally {
         await browser.close();
-        server.close();
+        site.server.close();
     }
 });

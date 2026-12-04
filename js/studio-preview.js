@@ -7,22 +7,28 @@ import { extensionOf, imageSource, resolve } from "./studio-project.js";
 const URL_IN_CSS = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
 const IMPORT_IN_CSS = /@import\s+(?:url\(\s*)?(['"])([^'"]+)\1\s*\)?\s*;/g;
 
-// The only script that runs in the preview: it sends link clicks to the editor.
-// Students' own scripts are blocked by the page's Content-Security-Policy.
-const NAVIGATION = `
-document.addEventListener("click", (event) => {
-    const link = event.target.closest("a[href]");
-    if (!link || event.defaultPrevented) return;
-    const page = link.dataset.studioPage;
-    if (page !== undefined) {
-        event.preventDefault();
-        parent.postMessage({ studio: "open", path: page, hash: link.dataset.studioHash || "" }, "*");
-    } else if (!link.getAttribute("href").startsWith("#")) {
-        event.preventDefault();
-        parent.postMessage({ studio: "blocked", href: link.getAttribute("href") }, "*");
-    }
-});
-document.addEventListener("submit", (event) => event.preventDefault());
+// The only script that runs in the preview: it sends link clicks to the editor and, when the page
+// was opened at a #part, scrolls to it. Its text never changes, so estudio.html's Content-Security-Policy
+// allows it by hash (the preview inherits that policy); the preview's own policy allows it by nonce.
+// Students' own scripts are blocked by both.
+export const NAVIGATION = `
+(() => {
+    const target = document.currentScript.dataset.scrollTo;
+    if (target) document.getElementById(target)?.scrollIntoView();
+    document.addEventListener("click", (event) => {
+        const link = event.target.closest("a[href]");
+        if (!link || event.defaultPrevented) return;
+        const page = link.dataset.studioPage;
+        if (page !== undefined) {
+            event.preventDefault();
+            parent.postMessage({ studio: "open", path: page, hash: link.dataset.studioHash || "" }, "*");
+        } else if (!link.getAttribute("href").startsWith("#")) {
+            event.preventDefault();
+            parent.postMessage({ studio: "blocked", href: link.getAttribute("href") }, "*");
+        }
+    });
+    document.addEventListener("submit", (event) => event.preventDefault());
+})();
 `;
 
 function safeDecode(text) {
@@ -100,8 +106,8 @@ export function previewDocument(project, pagePath, { origin, hash = "" }) {
     doc.head.prepend(policy);
     const script = doc.createElement("script");
     script.setAttribute("nonce", nonce);
-    const id = hash ? safeDecode(hash.slice(1)) : "";
-    script.textContent = NAVIGATION + (id ? `document.getElementById(${JSON.stringify(id).replace(/</g, "\\u003c")})?.scrollIntoView();` : "");
+    if (hash) script.dataset.scrollTo = safeDecode(hash.slice(1));
+    script.textContent = NAVIGATION;
     doc.body.append(script);
 
     return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
