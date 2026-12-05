@@ -43,7 +43,10 @@ const keepPending = (session) => localStorage.setItem(pendingPrefix() + session.
 function dropPending(id) {
     try {
         localStorage.removeItem(pendingPrefix() + id);
-    } catch { /* only when storage is off, and then recordSession sent the session instead of keeping it */ }
+    } catch {
+        // The entry stays on this device. The next flush sends it again, which the account ignores (its receipt
+        // exists), and until it is gone loadUserData shows it on top of the saved progress.
+    }
 }
 
 // Earlier versions kept every waiting session in one list without ids. Give each one an id and its own key.

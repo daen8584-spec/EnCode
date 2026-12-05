@@ -86,7 +86,8 @@ npm run test:browser    # in a headless browser: lesson content, Estúdio Web (d
                         # through the whole site on a phone, a tablet and a laptop (screenshots in tests/tour-shots/)
 npm run test:emulator   # on the Firebase emulators (needs Java 21, and Chromium for the second half): the
                         # Firestore rules and the save and sync code, then two tablets syncing Estúdio projects,
-                        # signing up and staying signed in, and a save whose reply is lost
+                        # signing up and staying signed in, a save whose reply is lost, and a lesson result
+                        # retried after it could not be saved
 npm run test:all        # everything above but lint
 ```
 
