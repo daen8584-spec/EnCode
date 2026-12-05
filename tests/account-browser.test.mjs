@@ -185,3 +185,94 @@ test("a save whose reply is lost reaches the account once, and the next edit sav
     assert.deepEqual(errors, []);
     await context.close();
 });
+
+// The first Python aula with the right answers, until it either ends or stops at its save. Returns what the page shows.
+async function playFirstAula(page) {
+    const answers = { choice: "Mostra algo na tela", blank: "print", code: 'print("Olá, mundo!")' };
+    await page.waitForFunction(() => document.querySelector("#title")?.textContent !== "Carregando...");
+    const action = page.locator("#action");
+    const outcome = async () => (await page.locator("#celebration[open]").count() ? "finished"
+        : (await action.textContent()).trim() === "Tentar de novo" ? "retry" : null);
+    for (let turn = 0; turn < 20; turn++) {
+        const blank = page.locator("#step input.is-code");
+        const code = page.locator("#step textarea.code-input");
+        const choice = page.locator("#step .option", { hasText: answers.choice });
+        if (await blank.count() && !(await blank.inputValue())) await blank.fill(answers.blank);
+        else if (await code.count() && !(await code.inputValue())) await code.fill(answers.code);
+        else if (await choice.count() && await choice.getAttribute("aria-pressed") !== "true" && await action.isDisabled()) await choice.click();
+        // The finished aula's save can take a while to give up, so wait for the button, then see where it stands.
+        await page.waitForFunction(() => document.querySelector("#celebration[open]") || !document.querySelector("#action").disabled, null, { timeout: 60000 });
+        const now = await outcome();
+        if (now) return now;
+        await action.click();
+        await page.waitForTimeout(300);
+    }
+    throw new Error("the aula neither ended nor stopped at its save");
+}
+
+// When the device cannot keep a finished aula's result and the server cannot be reached either, the student
+// is told and can try again; the retry sends the same result, which the account counts once.
+test("a lesson result that cannot be saved offers Tentar de novo, and the retry records it once", { timeout: 120000 }, async () => {
+    const { context, page, errors } = await device();
+    await signUp(page);
+    await onDashboard(page);
+    const uid = await page.evaluate(async () => (await import("/js/firebase.js")).auth.currentUser.uid);
+
+    // The device is full for waiting results, so recordSession has to send the result right away.
+    await context.addInitScript(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (key.startsWith("encoder-pending:")) throw new DOMException("full", "QuotaExceededError");
+            return setItem.call(this, key, value);
+        };
+    });
+    // And the server cannot be reached for it: every commit carrying a result receipt fails, until `offline` is lifted.
+    let offline = true;
+    const tried = new Set();
+    let delivered = 0;
+    await context.route(`http://${FIRESTORE}/**`, async (route) => {
+        const request = route.request();
+        const receipt = request.method() === "POST" && /:commit/.test(request.url()) && request.postData()?.match(/\/results\/([\w-]+)/)?.[1];
+        if (!receipt) return route.continue();
+        tried.add(receipt);
+        if (offline) return route.abort("internetdisconnected");
+        delivered++;
+        return route.continue();
+    });
+    const saved = async () => {
+        let found;
+        await env.withSecurityRulesDisabled(async (admin) => {
+            const results = await admin.firestore().collection(`users/${uid}/results`).get();
+            const user = (await admin.firestore().doc(`users/${uid}`).get()).data() ?? {};
+            found = { results: results.docs.map((snapshot) => snapshot.id), xp: user.xp ?? 0, completed: user.completedLessons ?? [] };
+        });
+        return found;
+    };
+
+    await page.goto(`${site.url}/lesson.html?id=py-1`);
+    assert.equal(await playFirstAula(page), "retry", "the save failed, so the aula stops at Tentar de novo");
+    await page.locator(".toast", { hasText: "Não conseguimos salvar seu resultado" }).waitFor();
+    assert.equal(await page.locator("#celebration[open]").count(), 0, "no celebration for a result that was not saved");
+    assert.equal(tried.size, 1, `every attempt sent the same result id (${[...tried].join(", ")})`);
+    const [resultId] = tried;
+    assert.deepEqual((await saved()).results, [], "nothing reached the account");
+
+    offline = false;
+    await page.locator("#action", { hasText: "Tentar de novo" }).click();
+    await page.locator("#celebration[open]").waitFor({ timeout: 30000 });
+    // The XP counts up on screen: read it once it stops changing.
+    const xp = await page.locator("#xp-gained").evaluate((element) => new Promise((resolve) => {
+        let last = null;
+        const settle = () => (element.textContent === last ? resolve(Number(last)) : (last = element.textContent, setTimeout(settle, 400)));
+        settle();
+    }));
+    assert.ok(xp > 0);
+
+    const account = await saved();
+    assert.deepEqual(account.results, [resultId], "one result, under the id of the first attempt");
+    assert.equal(account.xp, xp, "the aula's XP counted once");
+    assert.ok(account.completed.includes("py-1"));
+    assert.equal(delivered, 1, "the retry sent the result once");
+    assert.deepEqual(errors, []);
+    await context.close();
+});
