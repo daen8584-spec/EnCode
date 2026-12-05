@@ -741,7 +741,7 @@ export class Scene {
         });
         this.fx = [];
         for (const [fx, dy, rate] of def.smoke || []) this.fx.push(new Smoke(Math.round(fx * W), this.fireY(def) + dy - 14, seed + "smoke" + fx, rate));
-        for (const [fx, dy] of def.chimneys || []) {
+        for (const [fx] of def.chimneys || []) {
             const cab = this.props.find((p) => p.name.startsWith("cabin") && Math.abs(p.fx - fx) < 0.01);
             if (cab) this.fx.push(new Smoke(cab.x + 27, cab.bottom - ART.cabin_red.h + 4, seed + "chim" + fx));
         }

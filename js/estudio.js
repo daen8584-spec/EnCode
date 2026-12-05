@@ -212,7 +212,7 @@ function openProject(id) {
     let saved = {};
     try {
         saved = JSON.parse(sessionStorage.getItem(uiKey())) ?? {};
-    } catch {}
+    } catch { /* storage off or unreadable: open the first page or main.py in the code pane */ }
     openTabs = (saved.tabs ?? []).filter((path) => has(project, path) && !isFolder(project, path));
     const first = saved.active && has(project, saved.active) ? saved.active
         : ["index.html", "main.py"].find((path) => has(project, path)) ?? pagesOf(project)[0] ?? Object.keys(pythonFilesOf(project))[0];
@@ -236,7 +236,7 @@ function rememberOpen() {
     if (!project) return;
     try {
         sessionStorage.setItem(uiKey(), JSON.stringify({ tabs: openTabs, active: activePath, page: previewPage, pane: document.body.dataset.pane }));
-    } catch {}
+    } catch { /* storage off or full: a reload in this tab reopens the defaults; the project itself is saved separately */ }
 }
 
 function renderFiles() {

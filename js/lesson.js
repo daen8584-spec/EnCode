@@ -95,7 +95,7 @@ function writeSaved(state) {
     try {
         if (state) sessionStorage.setItem(SAVED_KEY, JSON.stringify(state));
         else sessionStorage.removeItem(SAVED_KEY);
-    } catch {}
+    } catch { /* storage off or full: the lesson goes on, and a reload starts it again; results are saved by recordSession */ }
 }
 
 const saved = readSaved();

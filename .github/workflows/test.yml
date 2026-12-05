@@ -1,5 +1,5 @@
-# Every test on every push and pull request: lesson logic and content, Estúdio Web, the walk through
-# the whole site, the Firestore rules and syncing between devices.
+# Every check on every push and pull request: lint, lesson logic and content, Estúdio Web, the walk
+# through the whole site, the Firestore rules and syncing between devices.
 name: Tests
 
 on:
@@ -13,6 +13,24 @@ defaults:
     working-directory: tests
 
 jobs:
+  # The same command developers run: npm run lint, from the project root.
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+
   content:
     runs-on: ubuntu-latest
     steps:

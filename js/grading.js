@@ -29,7 +29,7 @@ const typoLimit = (answer) => (answer.length >= 8 ? 2 : answer.length >= 4 ? 1 :
 function trimAround(typed, code, answer) {
     const [before = "", after = ""] = code.split("___");
     let value = typed;
-    const lead = before.match(/[<\/.]+$/)?.[0] ?? "";
+    const lead = before.match(/[</.]+$/)?.[0] ?? "";
     for (const char of lead) if (value.startsWith(char) && !answer.startsWith(char)) value = value.slice(1);
     if (after.startsWith("(") && !answer.includes("(")) value = value.replace(/\(\)?$/, "");
     const tail = after.match(/^\s*([>=:;])/)?.[1];
