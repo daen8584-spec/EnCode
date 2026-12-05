@@ -43,7 +43,7 @@ const keepPending = (session) => localStorage.setItem(pendingPrefix() + session.
 function dropPending(id) {
     try {
         localStorage.removeItem(pendingPrefix() + id);
-    } catch {}
+    } catch { /* only when storage is off, and then recordSession sent the session instead of keeping it */ }
 }
 
 // Earlier versions kept every waiting session in one list without ids. Give each one an id and its own key.

@@ -70,18 +70,28 @@ than the security rules accept in one save.
 
 ## Tests
 
+From the project root, after `npm ci`:
+
 ```sh
-cd tests
-npm ci
-npx playwright install chromium   # once
-npm run test:units                # lesson logic, in Node
-npm run test:content              # lesson content, in a headless browser
-npm run test:studio               # Estúdio Web, in a headless browser (desktop and tablet)
-npm run test:tour                 # a walk through the whole site on a phone, a tablet and a laptop; screenshots in tour-shots/
-npm run test:rules                # Firestore rules and the save and sync code, on the emulator (needs Java 21)
-npm run test:sync                 # in a browser, on the Auth and Firestore emulators: two tablets syncing Estúdio
-                                  # projects, signing up and staying signed in, and a save whose reply is lost
+npm run lint            # ESLint's recommended rules over the site, the tests and the tools (eslint.config.js)
+npm test                # the unit tests, in Node: lesson logic, grading, the Content-Security-Policy, Estúdio's
+                        # files and ZIP, Bit's answers. Needs only Node 24 and unzip, so it also runs on a tablet
 ```
+
+The other tests need the packages in `tests/` (`npm ci --prefix tests`) and more of the machine:
+
+```sh
+npx --prefix tests playwright install chromium   # once, for the browser tests
+npm run test:browser    # in a headless browser: lesson content, Estúdio Web (desktop and tablet), and a walk
+                        # through the whole site on a phone, a tablet and a laptop (screenshots in tests/tour-shots/)
+npm run test:emulator   # on the Firebase emulators (needs Java 21, and Chromium for the second half): the
+                        # Firestore rules and the save and sync code, then two tablets syncing Estúdio projects,
+                        # signing up and staying signed in, and a save whose reply is lost
+npm run test:all        # everything above but lint
+```
+
+Each suite also runs on its own from `tests/`: `npm run test:units`, `test:content`, `test:studio`,
+`test:tour`, `test:rules` and `test:sync`.
 
 All of them run on every push and pull request (`.github/workflows/test.yml`).
 The browser tests load the npm build of the Firebase version `js/firebase.js` names (byte for byte what

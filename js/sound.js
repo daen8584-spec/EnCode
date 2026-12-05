@@ -14,13 +14,13 @@ const LOUDNESS = { square: 0.035, triangle: 0.08, sine: 0.07 };
 
 let context = null;
 let muted = false;
-try { muted = localStorage.getItem(KEY) === "off"; } catch {}
+try { muted = localStorage.getItem(KEY) === "off"; } catch { /* storage off: sound starts on */ }
 
 export const isMuted = () => muted;
 
 export function setMuted(value) {
     muted = value;
-    try { localStorage.setItem(KEY, value ? "off" : "on"); } catch {}
+    try { localStorage.setItem(KEY, value ? "off" : "on"); } catch { /* storage off: the setting lasts until the page closes */ }
 }
 
 // `rise` lifts the pitch a little, so a streak of right answers climbs.

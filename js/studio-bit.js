@@ -104,11 +104,11 @@ export function answer(question, { findings = [], language = "html" } = {}) {
     if (!text) return { kind: "unknown" };
 
     // 1. A direct question about a word.
-    const asked = text.match(/(?:o que (?:e|eh|significa|faz|quer dizer)|para que serve|pra que serve|como (?:uso|usar|funciona)) (?:o |a |um |uma |os |as )?([<\/]*[\w.#-]+)/);
-    const direct = asked && find(asked[1].replace(/[<>\/]/g, ""), language);
+    const asked = text.match(/(?:o que (?:e|eh|significa|faz|quer dizer)|para que serve|pra que serve|como (?:uso|usar|funciona)) (?:o |a |um |uma |os |as )?([</]*[\w.#-]+)/);
+    const direct = asked && find(asked[1].replace(/[<>/]/g, ""), language);
     if (direct) return { kind: "term", entry: direct };
     for (const token of text.split(" ")) {
-        const word = token.replace(/^[<\/]+|>$/g, "");
+        const word = token.replace(/^[</]+|>$/g, "");
         if (word.length < 2 || COMMON_WORDS.has(word)) continue;
         const entry = find(word, language);
         if (entry && (word.length >= 3 || /\d/.test(word))) return { kind: "term", entry };

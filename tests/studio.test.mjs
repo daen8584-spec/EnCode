@@ -539,7 +539,7 @@ test("Bit uses the browser's own CSS check and offers the fix", async () => {
     const finding = page.locator("#bit-findings .finding", { hasText: 'propriedade "colr"' });
     await finding.waitFor();
     await finding.getByRole("button", { name: "Trocar por color" }).click();
-    assert.match(await editorText(page), /h1 \{\n    color: #2f6fe4;/);
+    assert.match(await editorText(page), /h1 \{\n {4}color: #2f6fe4;/);
 
     assert.deepEqual(errors, []);
     await context.close();
@@ -578,7 +578,7 @@ test("Ligar uses the page as it is when tapped, and does nothing once the page a
     await replaceInEditor(page, "<title>", '<meta name="description" content="Extra">\n    <title>');
     await offer.getByRole("button", { name: "Ligar" }).click();
     const text = await editorText(page);
-    assert.match(text, /<meta name="description" content="Extra">\n    <title>extra<\/title>\n    <link rel="stylesheet" href="css\/style\.css">\n<\/head>/);
+    assert.match(text, /<meta name="description" content="Extra">\n {4}<title>extra<\/title>\n {4}<link rel="stylesheet" href="css\/style\.css">\n<\/head>/);
 
     // Undo, add the link by hand, then tap an old Ligar button: nothing is added twice.
     await page.locator(".symbols [title=Desfazer]").click();
